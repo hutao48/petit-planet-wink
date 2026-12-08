@@ -1272,3 +1272,128 @@ mark {
   .search-bar { padding-left: var(--space-100); }
   .search-result { padding: var(--space-75); }
 }
+
+/* ---------- 攻略编辑 ---------- */
+.guide-page .site-footer { padding-bottom: 150px; }
+.guide-page [contenteditable="true"] { width: auto; max-width: 100%; }
+.guide-edit-foot { display: flex; justify-content: center; margin-top: var(--space-500); }
+.guide-edit-foot .btn[hidden] { display: none; }
+.guide-article.is-editing { border-color: rgba(232, 184, 109, 0.35); }
+.guide-article-actions { display: flex; flex-wrap: wrap; gap: var(--space-75); margin-top: var(--space-75); }
+.guide-cover {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-16);
+  background: var(--surface-2);
+}
+.guide-cover img { width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+.guide-media-actions {
+  position: absolute;
+  left: var(--space-100);
+  bottom: var(--space-100);
+  display: flex;
+  gap: var(--space-75);
+}
+.guide-images { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-100); }
+.guide-figure {
+  position: relative;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+}
+.guide-figure img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.guide-image-missing { display: grid; place-items: center; aspect-ratio: 4 / 3; color: var(--muted); }
+.guide-caption { padding: var(--space-75) var(--space-100); color: var(--text-2); min-height: 40px; }
+.guide-caption:empty::before { content: "写一句图注…"; color: var(--muted); opacity: 0.65; }
+.guide-image-del {
+  position: absolute;
+  top: var(--space-50);
+  right: var(--space-50);
+  display: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(245, 241, 230, 0.18);
+  border-radius: var(--radius-full);
+  background: rgba(19, 18, 9, 0.82);
+  color: var(--text);
+  cursor: pointer;
+}
+body.is-editing .guide-image-del { display: inline-flex; align-items: center; justify-content: center; }
+.guide-image-del:hover { border-color: var(--accent); color: var(--accent); }
+.guide-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-75);
+  width: 100%;
+  padding: var(--space-200);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-12);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: color var(--dur-color) var(--motion), border-color var(--dur-color) var(--motion);
+}
+.guide-upload:hover { color: var(--accent); border-color: var(--accent); }
+.guide-upload--tile { aspect-ratio: 4 / 3; flex-direction: column; }
+.guide-block { position: relative; }
+.guide-block-actions { display: flex; flex-wrap: wrap; gap: var(--space-75); margin-top: var(--space-75); }
+.guide-ul { padding-left: 0; }
+.guide-li { display: flex; align-items: flex-start; gap: var(--space-75); }
+.guide-li > span { flex: 1; min-width: 0; }
+.guide-li::marker { content: none; }
+.guide-li:before {
+  content: "✦";
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 24px;
+  flex: none;
+}
+.guide-item-del {
+  display: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+body.is-editing .guide-item-del { display: inline-flex; align-items: center; justify-content: center; }
+.guide-item-del:hover { color: var(--accent); border-color: var(--accent); }
+.guide-item-del .icon { width: 12px; height: 12px; }
+.guide-tag-edit {
+  display: inline-block;
+  min-width: 140px;
+  padding: var(--space-50) var(--space-100);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-2);
+}
+.guide-tags-hint { color: var(--muted); }
+.guide-page .guide-tags { align-items: center; }
+@media (max-width: 960px) {
+  .guide-images { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .guide-images { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guide-cover img { aspect-ratio: 16 / 9; }
+  .guide-media-actions { left: var(--space-75); bottom: var(--space-75); }
+}
+@media (max-width: 480px) {
+  .guide-images { grid-template-columns: minmax(0, 1fr); }
+  .guide-upload--tile { aspect-ratio: 16 / 9; }
+}

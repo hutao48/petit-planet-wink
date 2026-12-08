@@ -1492,6 +1492,18 @@
     await saveNow();
   }
 
+  async function fetchPublishedGuides() {
+    try {
+      const response = await fetch('./data/guides.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) return null;
+      const payload = await response.json();
+      if (!payload || payload.app !== 'wink-guides' || !Array.isArray(payload.guides)) return null;
+      return payload.guides;
+    } catch (err) {
+      return null;
+    }
+  }
+
   async function fetchPublishedPayload() {
     try {
       const response = await fetch(PUBLISHED_URL + '?t=' + Date.now(), { cache: 'no-store' });
@@ -2127,6 +2139,8 @@
       }
     }
     if (!state.data) state.data = deepMerge(clone(DEFAULT_DATA), saved && typeof saved === 'object' ? saved : {});
+    const publishedGuides = await fetchPublishedGuides();
+    if (publishedGuides) window.WINK_GUIDES = publishedGuides;
 
     try {
       applyState();

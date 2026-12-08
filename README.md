@@ -1,10 +1,12 @@
 # Wink 站 · 星布谷地
 
-一个可以直接在浏览器里编辑文字与图片的《星布谷地》种星人小站，外加一个带搜索的攻略站。
-纯静态、无构建；编辑内容保存在浏览器本地，填一个 GitHub Token 就能把整页（文字 + 图片）发布回仓库，
+一个可以直接在浏览器里编辑文字与图片的《星布谷地》种星人小站，外加一个同样能编辑的攻略站。
+纯静态、无构建；编辑内容保存在浏览器本地，填一个 GitHub Token 就能把整页内容（文字 + 图片）发布回仓库，
 配合 GitHub Pages 自动部署，所有访客都能看到更新后的版本。
 
 > 本站是非官方粉丝作品，与米哈游及《星布谷地》官方无关。
+
+线上地址：<https://hutao48.github.io/petit-planet-wink/>
 
 ## 预览
 
@@ -12,13 +14,17 @@
 | --- | --- |
 | ![桌面预览](./docs/screenshots/preview-desktop.png) | ![移动端预览](./docs/screenshots/preview-mobile.png) |
 
-编辑状态（文字可直接改，图片可上传）：
+小站编辑状态（文字可直接改，图片可上传）：
 
 ![编辑模式](./docs/screenshots/preview-editing.png)
 
-攻略页与站内搜索：
+攻略页与攻略编辑（支持文字、封面、配图，发布到仓库）：
 
 ![攻略页](./docs/screenshots/preview-guide.png)
+
+![攻略编辑](./docs/screenshots/preview-guide-editing.png)
+
+站内搜索：
 
 ![搜索](./docs/screenshots/preview-search.png)
 
@@ -34,20 +40,22 @@
 - **编辑模式**：Ctrl / Cmd + E 或点「编辑」；文字直接改，图片可上传 / 拖拽 / 粘贴
 - **本地保存**：IndexedDB + localStorage 兜底，约 450ms 防抖自动保存
 - **备份迁移**：导出 JSON（含图片 base64）/ 导入覆盖 / 一键恢复默认
-- **同步到仓库**：把当前整页内容发布到 GitHub 仓库的数据文件，触发 Pages 自动部署
+- **同步到仓库**：把当前整页内容发布到 `data/site.json`，触发 Pages 自动部署
 
 ### 攻略站（guide.html）
 
 - 9 篇玩家整理的攻略：新手第一天、露卡树与星球成长、地貌与家园动线、日常节奏、装修、友邻与联机、外观付费、平台与 FAQ、本站使用说明
+- **可编辑**：标题、分类、简介、标签、正文段落/列表都能直接改；支持新增 / 删除攻略、增删段落与列表项
+- **图片上传**：每篇攻略可以上传封面图和多张配图，配图可写图注、可删除；图片自动压缩后存在浏览器本地
+- **发布到仓库**：把攻略与图片发布到 `data/guides.json`，GitHub Pages 自动重新部署；首页搜索会读取发布后的攻略
 - **站内搜索**：Ctrl / Cmd + K 或点搜索框，支持中文关键词、分类筛选与结果高亮
-- **分类筛选**：入门 / 星球 / 生活 / 社交 / 外观 / 疑难 / 本站
 - **深链接**：每篇攻略都有锚点链接（例如 `guide.html#g-luca-tree`），可直接分享
 
 ### 全站搜索
 
 导航栏的放大镜（或 Ctrl / Cmd + K）会同时搜索：
 
-- 攻略页的全部文章（跳转到对应文章）
+- 攻略页的全部文章（优先使用仓库里发布后的版本；跳转到对应文章）
 - 本页的各区块（首页 / 星球名片 / 相册 / 足迹 / 星海小抄 / 结尾）
 - 本站功能（编辑模式、导出、导入、同步、说明、恢复默认）
 
@@ -69,14 +77,15 @@ python -m http.server 8899
 
 ```text
 index.html                         星球小站（含默认文案，作为无 JS 兜底）
-guide.html                         攻略页
-styles.css                         设计令牌 + 组件样式 + 攻略/搜索样式
+guide.html                         攻略页（含工具栏、同步/确认对话框）
+styles.css                         设计令牌 + 组件样式 + 攻略/搜索/编辑样式
 app.js                             小站状态、IndexedDB、编辑、渲染、搜索、发布
-guide.js                           攻略渲染 + 攻略页搜索筛选
+guide.js                           攻略渲染 + 搜索 + 编辑（文字/图片）+ 备份 + 发布
 search.js                          全站共用的搜索/高亮工具
 starfield.js                       攻略页星空画布（首页有自身实现）
-data/guides.js                     攻略文章数据
-data/site.json                     已发布的页面数据（发布时由客户端写入）
+data/guides.js                     攻略默认数据（首次打开/重置时使用）
+data/guides.json                   已发布的攻略数据（发布时由客户端写入）
+data/site.json                     已发布的小站数据（发布时由客户端写入）
 assets/fonts/SDK_SC_Web-Regular.ttf  星布谷地网页字体（中文）
 assets/img/favicon.svg             favicon
 assets/img/og.png                  社交分享图 1200×630
@@ -90,14 +99,16 @@ robots.txt
 
 ```text
 编辑（浏览器）
-  ├─ IndexedDB「wink-station」：state（文案 JSON）+ images（压缩后的图片 Blob）
-  ├─ localStorage「wink:state-backup」：文案兜底副本
+  ├─ 小站：IndexedDB「wink-station」/ 攻略：IndexedDB「wink-guides」
+  ├─ localStorage 文案兜底副本
   ├─ 导出 / 导入：可迁移的 JSON 备份（含图片 base64）
-  └─ 同步到仓库：PUT /repos/{owner}/{repo}/contents/data/site.json
-        └─ GitHub Pages 触发部署 → 所有访客加载 data/site.json
+  └─ 同步到仓库：PUT /repos/{owner}/{repo}/contents/{data/site.json | data/guides.json}
+        └─ GitHub Pages 触发部署 → 所有访客加载发布后的数据文件
+
+首页搜索：启动时读取 data/guides.json，索引发布后的攻略；本地没有草稿时攻略页也直接读取它。
 ```
 
-访客第一次打开站点（本地没有草稿）时会自动读取 `data/site.json`，因此发布后的内容就是站点的“正式数据”。
+访客第一次打开页面（本地没有草稿）时会自动读取对应数据文件，因此发布后的内容就是站点的“正式数据”。
 发布覆盖顺序：后发布覆盖先发布；多人同时编辑没有自动合并。
 
 ## 首次发布到仓库
@@ -105,46 +116,45 @@ robots.txt
 1. **准备 fine-grained token**：GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens
    - Repository access 只勾选 `petit-planet-wink`
    - Permissions → Contents → **Read and write**
-2. 打开站点 → 工具栏「同步」→ 填入仓库（默认 `hutao48/petit-planet-wink`）、分支（`main`）、数据文件路径（`data/site.json`）、Token
-3. 点「发布到仓库」；成功后仓库里会出现/更新 `data/site.json`，GitHub Pages 约 1 分钟后自动部署
-4. 只想看仓库里的版本：点「载入已发布版本」，会用 `data/site.json` 覆盖当前浏览器内容
+2. 小站：工具栏「同步」→ 填仓库（默认 `hutao48/petit-planet-wink`）、分支 `main`、路径 `data/site.json`、Token → 发布
+3. 攻略页：工具栏「同步」→ 同样的仓库/Token，路径默认 `data/guides.json` → 发布
+4. 每次发布后 GitHub Pages 会自动重新部署（约 1 分钟）；「载入已发布版本」可把仓库版本拉回本地
 
-> Token 只保存在当前浏览器的 localStorage 里，只用于直接调用 GitHub API；不会写进仓库或导出文件。
-> 请不要把 token 贴到截图、issue 或导出数据里；怀疑泄露时立刻在 GitHub 撤销。
+> 两个页面共用同一个 Token（保存在当前浏览器 localStorage），但各用各的数据文件路径与发布记录。
+> Token 只用于直接调用 GitHub API，不会写进仓库或导出文件；怀疑泄露时立刻在 GitHub 撤销。
 
 ## 部署到 GitHub Pages
 
-已内置 workflow（`.github/workflows/pages.yml`）：
+已内置 workflow（`.github/workflows/pages.yml`，使用支持 SHA-256 仓库的 actions/checkout@v7）：
 
 1. 把代码 push 到 `main`；
-2. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**；
-3. 之后每次 push `main`（包括客户端发布数据触发的提交）都会自动构建并发布；
-   也可以改成 **Deploy from a branch** → `main` → `/ (root)`（`.nojekyll` 已就位）。
+2. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**（已配置）；
+3. 之后每次 push `main`（包括客户端发布数据触发的提交）都会自动构建并发布。
 
-预计访问地址：`https://hutao48.github.io/petit-planet-wink/`
+线上地址：<https://hutao48.github.io/petit-planet-wink/>
 
 ## 自定义
 
 - **小站默认文案**：`app.js` 顶部的 `DEFAULT_DATA`；`index.html` 里也有一份静态兜底文案。
-- **攻略内容**：`data/guides.js`，照现有结构增删文章；分类、标签和全文都会自动进入搜索。
+- **攻略默认内容**：`data/guides.js`（首次打开或「恢复默认」时使用）；日常增删改在页面上完成并发布即可。
 - **配色 / 字号 / 间距**：`styles.css` 顶部 `:root` 的设计令牌，改令牌即可整体换肤。
 - **字体**：替换 `assets/fonts/SDK_SC_Web-Regular.ttf` 并同步 `@font-face` 的 `src`。
 - **社交分享图**：替换 `assets/img/og.png`（建议 1200×630），并保持 `<meta property="og:image">` 路径一致。
-- **图片尺寸**：`app.js` 的 `addImages()` 里 `maxSize`（主视觉 1600、头像 720）可调。
-- **发布文件路径**：同步对话框里可以改（默认 `data/site.json`）。
+- **图片尺寸**：`app.js` / `guide.js` 里压缩参数（主视觉 1600、攻略配图 1400、头像 720）可调。
+- **发布文件路径**：两个同步对话框里都可以改。
 
 ## 字体与素材授权（请先确认）
 
 - 字体为《星布谷地》网页字体（汉仪 SDK 字库，`SDK_SC_Web`），版权归汉仪 / 米哈游相关权利人。
   仓库公开或正式部署前，请自行确认授权范围；不确定时建议替换为开源中文字体
   （如思源黑体、霞鹜文楷等），只改 `@font-face` 与 `--font` 即可。
-- 页面插画、图标、favicon、OG 图、攻略截图均为项目自绘，随项目按 MIT 使用。
+- 页面插画、图标、favicon、OG 图、预览截图均为项目自绘，随项目按 MIT 使用。
 - 《星布谷地》名称、角色、游戏素材版权归 miHoYo 所有；本站为非官方粉丝作品。
 
 ## 已知限制
 
 - 纯静态托管没有多人实时同步：多人同时编辑时，后发布的内容会覆盖先发布的（没有自动合并）。
-- 发布的图片会以 base64 塞进 `data/site.json`；单次发布上限约 12MB（客户端会拦截），图片多时文件会变大。
+- 发布的图片会以 base64 塞进对应的 JSON 数据文件；单次发布上限约 12MB（客户端会拦截）。
 - 直接双击 `index.html`（`file://`）时不保证字体与 IndexedDB 行为，请用本地服务器。
 - 搜索是纯前端关键词匹配（不分词、无拼音），适合站内小体量内容。
 - 攻略内容为玩家整理，具体游戏机制请以游戏内与官方公告为准。

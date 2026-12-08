@@ -1,138 +1,1191 @@
-/* 攻略页：渲染 + 站内搜索 + 分类筛选 */
+/* 攻略页：渲染 + 站内搜索 + 编辑（文字/图片）+ 备份 + 发布到仓库 */
 (function () {
   'use strict';
 
-  var guides = Array.isArray(window.WINK_GUIDES) ? window.WINK_GUIDES : [];
-  var search = window.WinkSearch;
-  var listEl = document.getElementById('guide-list');
-  var emptyEl = document.getElementById('guide-empty');
-  var infoEl = document.getElementById('search-info');
-  var inputEl = document.getElementById('guide-search');
-  var clearEl = document.getElementById('guide-search-clear');
-  var chipsEl = document.getElementById('guide-chips');
-  var resetEl = document.getElementById('guide-reset');
-  var formEl = document.getElementById('guide-search-form');
-  var state = { query: '', category: '全部' };
-  var timer = 0;
+  var DB_NAME = 'wink-guides';
+  var DB_VERSION = 1;
+  var STORE_STATE = 'state';
+  var STORE_IMAGES = 'images';
+  var LS_BACKUP = 'wink:guides-backup';
+  var LS_SETTINGS = 'wink:guides-github';
+  var LS_TOKEN = 'wink:github-token';
+  var LS_LAST = 'wink:guides-github-last';
+  var PUBLISHED_URL = './data/guides.json';
+  var APP_SIGNATURE = 'wink-guides';
+  var APP_VERSION = 1;
+  var REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function blockText(blocks) {
+  var search = window.WinkSearch;
+  var guides = [];
+  var images = new Map();
+  var editing = false;
+  var dirty = false;
+  var saveTimer = 0;
+  var searchTimer = 0;
+  var state = { query: '', category: '全部' };
+  var pendingUpload = null;
+  var confirmResolver = null;
+  var syncBusy = false;
+
+  var els = {
+    list: document.getElementById('guide-list'),
+    empty: document.getElementById('guide-empty'),
+    info: document.getElementById('search-info'),
+    input: document.getElementById('guide-search'),
+    clear: document.getElementById('guide-search-clear'),
+    chips: document.getElementById('guide-chips'),
+    reset: document.getElementById('guide-reset'),
+    form: document.getElementById('guide-search-form'),
+    addArticle: document.getElementById('guide-add-article'),
+    saveStatus: document.getElementById('g-save-status'),
+    helpDialog: document.getElementById('g-help'),
+    confirmDialog: document.getElementById('g-confirm'),
+    confirmTitle: document.getElementById('g-confirm-title'),
+    confirmText: document.getElementById('g-confirm-text'),
+    syncDialog: document.getElementById('g-sync'),
+    syncRepo: document.getElementById('g-sync-repo'),
+    syncBranch: document.getElementById('g-sync-branch'),
+    syncPath: document.getElementById('g-sync-path'),
+    syncToken: document.getElementById('g-sync-token'),
+    syncStatus: document.getElementById('g-sync-status'),
+    syncError: document.getElementById('g-sync-error'),
+    filePicker: document.getElementById('g-file-picker'),
+    importPicker: document.getElementById('g-import-picker'),
+    toastRegion: document.getElementById('g-toast-region')
+  };
+
+  /* ---------- 小工具 ---------- */
+  function clone(value) {
+    return value == null ? value : JSON.parse(JSON.stringify(value));
+  }
+  function uid(prefix) {
+    return prefix + '-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8));
+  }
+  function escapeHtml(text) {
+    return search && search.escapeHtml ? search.escapeHtml(text) : String(text == null ? '' : text);
+  }
+  function highlight(text, query) {
+    return search && search.highlight ? search.highlight(text, query) : escapeHtml(text);
+  }
+  function textOfBlocks(blocks) {
     return (blocks || []).map(function (block) {
-      if (block.type === 'ul') return (block.items || []).join(' ');
-      return block.text || '';
+      return block.type === 'ul' ? (block.items || []).join(' ') : (block.text || '');
     }).join(' ');
   }
-
-  var index = guides.map(function (article) {
-    return {
-      id: article.id,
-      category: article.category,
-      title: article.title,
-      summary: article.summary,
-      tags: article.tags || [],
-      text: blockText(article.blocks)
-    };
-  });
-
-  function categories() {
-    var seen = {};
-    var out = [];
-    guides.forEach(function (article) {
-      if (!article.category || seen[article.category]) return;
-      seen[article.category] = true;
-      out.push(article.category);
+  function normalizeBlocks(blocks) {
+    return (Array.isArray(blocks) ? blocks : []).map(function (block) {
+      if (block && block.type === 'ul') {
+        return { type: 'ul', items: (Array.isArray(block.items) ? block.items : []).map(function (item) { return String(item == null ? '' : item); }) };
+      }
+      return { type: 'p', text: String(block && block.text != null ? block.text : '') };
     });
-    return out;
+  }
+  function normalizeGuide(guide, index) {
+    var source = guide && typeof guide === 'object' ? guide : {};
+    var item = {
+      id: String(source.id || 'guide-' + index),
+      category: String(source.category || '攻略'),
+      title: String(source.title || '未命名攻略'),
+      summary: String(source.summary || ''),
+      tags: Array.isArray(source.tags) ? source.tags.map(function (tag) { return String(tag); }) : [],
+      coverId: source.coverId ? String(source.coverId) : null,
+      images: (Array.isArray(source.images) ? source.images : []).map(function (image, imageIndex) {
+        return {
+          id: String(image && image.id ? image.id : 'media-' + index + '-' + imageIndex),
+          imageId: image && image.imageId ? String(image.imageId) : '',
+          caption: String(image && image.caption != null ? image.caption : '')
+        };
+      }),
+      blocks: normalizeBlocks(source.blocks)
+    };
+    if (!item.blocks.length) item.blocks.push({ type: 'p', text: '' });
+    return item;
+  }
+  function normalizeGuides(list) {
+    return (Array.isArray(list) ? list : []).map(normalizeGuide);
+  }
+  function defaultGuides() {
+    return normalizeGuides(clone(Array.isArray(window.WINK_GUIDES) ? window.WINK_GUIDES : []));
+  }
+  function findGuide(id) {
+    for (var i = 0; i < guides.length; i += 1) {
+      if (guides[i].id === id) return guides[i];
+    }
+    return null;
+  }
+  function indexOfGuide(id) {
+    for (var i = 0; i < guides.length; i += 1) {
+      if (guides[i].id === id) return i;
+    }
+    return -1;
   }
 
+  /* ---------- IndexedDB ---------- */
+  var storage = {
+    db: null,
+    ok: false,
+    open: function () {
+      var self = this;
+      if (!('indexedDB' in window)) return Promise.reject(new Error('no-indexeddb'));
+      return new Promise(function (resolve, reject) {
+        var request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = function () {
+          var db = request.result;
+          if (!db.objectStoreNames.contains(STORE_STATE)) db.createObjectStore(STORE_STATE);
+          if (!db.objectStoreNames.contains(STORE_IMAGES)) db.createObjectStore(STORE_IMAGES);
+        };
+        request.onsuccess = function () {
+          self.db = request.result;
+          self.ok = true;
+          resolve(self.db);
+        };
+        request.onerror = function () { reject(request.error || new Error('indexeddb-open-failed')); };
+        request.onblocked = function () { reject(new Error('indexeddb-blocked')); };
+        window.setTimeout(function () { reject(new Error('indexeddb-timeout')); }, 4000);
+      });
+    },
+    store: function (name, mode) {
+      return this.db.transaction(name, mode).objectStore(name);
+    },
+    get: function (name, key) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        var request = self.store(name, 'readonly').get(key);
+        request.onsuccess = function () { resolve(request.result); };
+        request.onerror = function () { reject(request.error); };
+      });
+    },
+    put: function (name, key, value) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        var request = self.store(name, 'readwrite').put(value, key);
+        request.onsuccess = function () { resolve(); };
+        request.onerror = function () { reject(request.error); };
+      });
+    },
+    del: function (name, key) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        var request = self.store(name, 'readwrite').delete(key);
+        request.onsuccess = function () { resolve(); };
+        request.onerror = function () { reject(request.error); };
+      });
+    },
+    clear: function (name) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        var request = self.store(name, 'readwrite').clear();
+        request.onsuccess = function () { resolve(); };
+        request.onerror = function () { reject(request.error); };
+      });
+    },
+    getAll: function (name) {
+      var self = this;
+      return new Promise(function (resolve, reject) {
+        var request = self.store(name, 'readonly').getAll();
+        request.onsuccess = function () { resolve(request.result || []); };
+        request.onerror = function () { reject(request.error); };
+      });
+    }
+  };
+
+  /* ---------- 图片 ---------- */
+  function registerImage(record) {
+    if (!record || !record.blob) return;
+    images.set(record.id, Object.assign({}, record, { url: URL.createObjectURL(record.blob) }));
+  }
+  function imageUrl(id) {
+    var record = id ? images.get(id) : null;
+    return record ? record.url : '';
+  }
+  function referencedImageIds() {
+    var set = {};
+    guides.forEach(function (guide) {
+      if (guide.coverId) set[guide.coverId] = true;
+      (guide.images || []).forEach(function (image) { if (image.imageId) set[image.imageId] = true; });
+    });
+    return set;
+  }
+  function disposeImage(id) {
+    var record = images.get(id);
+    if (!record) return;
+    URL.revokeObjectURL(record.url);
+    images.delete(id);
+    if (storage.ok) storage.del(STORE_IMAGES, id).catch(function () {});
+  }
+  function removeImageIfUnused(id) {
+    if (!id) return;
+    if (referencedImageIds()[id]) return;
+    disposeImage(id);
+  }
+  function prepareImage(file, maxSize) {
+    var bitmapPromise;
+    if (window.createImageBitmap) {
+      bitmapPromise = createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () {
+        return loadImageElement(file);
+      });
+    } else {
+      bitmapPromise = loadImageElement(file);
+    }
+    return bitmapPromise.then(function (bitmap) {
+      var width0 = bitmap.width || bitmap.naturalWidth;
+      var height0 = bitmap.height || bitmap.naturalHeight;
+      var scale = Math.min(1, maxSize / Math.max(width0, height0));
+      var width = Math.max(1, Math.round(width0 * scale));
+      var height = Math.max(1, Math.round(height0 * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      var context = canvas.getContext('2d');
+      if (!context) throw new Error('canvas-unavailable');
+      context.drawImage(bitmap, 0, 0, width, height);
+      if (bitmap.close) bitmap.close();
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) {
+          if (blob) { resolve({ blob: blob, mime: 'image/webp', width: width, height: height }); return; }
+          canvas.toBlob(function (jpeg) {
+            if (jpeg) resolve({ blob: jpeg, mime: 'image/jpeg', width: width, height: height });
+            else reject(new Error('encode-failed'));
+          }, 'image/jpeg', 0.86);
+        }, 'image/webp', 0.85);
+      });
+    });
+  }
+  function loadImageElement(file) {
+    return new Promise(function (resolve, reject) {
+      var image = new Image();
+      var url = URL.createObjectURL(file);
+      image.onload = function () { URL.revokeObjectURL(url); resolve(image); };
+      image.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image-decode-failed')); };
+      image.src = url;
+    });
+  }
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result)); };
+      reader.onerror = function () { reject(reader.error); };
+      reader.readAsDataURL(blob);
+    });
+  }
+  function dataUrlToBlob(dataUrl) {
+    var parts = String(dataUrl).split(',');
+    var match = /data:([^;]+)/.exec(parts[0] || '');
+    var mime = match ? match[1] : 'image/png';
+    var binary = atob(parts[1] || '');
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  /* ---------- 保存 ---------- */
+  function setSaveStatus(text, kind) {
+    if (!els.saveStatus) return;
+    els.saveStatus.textContent = text;
+    els.saveStatus.classList.toggle('is-saving', kind === 'saving');
+    els.saveStatus.classList.toggle('is-error', kind === 'error');
+  }
+  function queueSave() {
+    dirty = true;
+    setSaveStatus('保存中…', 'saving');
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(function () { saveNow(); }, 450);
+  }
+  function saveNow() {
+    window.clearTimeout(saveTimer);
+    if (!dirty) return;
+    try {
+      var plain = guides;
+      if (storage.ok) storage.put(STORE_STATE, 'guides', plain).catch(function () {});
+      try { localStorage.setItem(LS_BACKUP, JSON.stringify(plain)); } catch (err) { /* ignore */ }
+      dirty = false;
+      setSaveStatus('已保存 ' + new Date().toTimeString().slice(0, 5));
+    } catch (err) {
+      console.warn('[guide] save failed', err);
+      setSaveStatus('保存失败', 'error');
+      toast('保存失败：' + (err && err.message ? err.message : '浏览器拒绝了写入'));
+    }
+  }
+
+  /* ---------- Toast / 对话框 ---------- */
+  function toast(message, duration) {
+    if (!els.toastRegion) return;
+    var el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = message;
+    els.toastRegion.appendChild(el);
+    while (els.toastRegion.children.length > 2) els.toastRegion.removeChild(els.toastRegion.firstElementChild);
+    window.setTimeout(function () {
+      el.classList.add('is-leaving');
+      window.setTimeout(function () { el.remove(); }, 320);
+    }, duration || 3600);
+  }
+  function confirmAction(options) {
+    return new Promise(function (resolve) {
+      if (!els.confirmDialog) { resolve(false); return; }
+      var opts = options || {};
+      if (els.confirmTitle) els.confirmTitle.textContent = opts.title || '确认操作';
+      if (els.confirmText) els.confirmText.textContent = opts.text || '';
+      var ok = els.confirmDialog.querySelector('[data-gconfirm="ok"]');
+      var cancel = els.confirmDialog.querySelector('[data-gconfirm="cancel"]');
+      if (ok && opts.okText) ok.textContent = opts.okText;
+      if (cancel && opts.cancelText) cancel.textContent = opts.cancelText;
+      if (els.confirmDialog.open) els.confirmDialog.close();
+      confirmResolver = resolve;
+      els.confirmDialog.showModal();
+    });
+  }
+  function closeDialog(dialog) {
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  /* ---------- 渲染 ---------- */
+  function buildSearchItems() {
+    return guides.map(function (guide) {
+      return {
+        id: guide.id,
+        category: guide.category,
+        title: guide.title,
+        summary: guide.summary,
+        tags: guide.tags,
+        text: textOfBlocks(guide.blocks)
+      };
+    });
+  }
+  function currentResults() {
+    if (!state.query) {
+      return guides
+        .filter(function (guide) { return state.category === '全部' || guide.category === state.category; })
+        .map(function (guide) { return { item: guide, score: 0 }; });
+    }
+    var found = search ? search.search(buildSearchItems(), state.query) : [];
+    return found.filter(function (entry) {
+      return state.category === '全部' || entry.item.category === state.category;
+    }).map(function (entry) {
+      return { item: findGuide(entry.item.id), score: entry.score };
+    }).filter(function (entry) { return Boolean(entry.item); });
+  }
+  function coverHtml(guide) {
+    var url = imageUrl(guide.coverId);
+    if (url) {
+      return '<figure class="guide-cover">' +
+        '<img src="' + url + '" alt="' + escapeHtml(guide.title) + ' 封面" loading="lazy" />' +
+        (editing ? '<div class="guide-media-actions"><button type="button" class="chip-btn chip-btn--sm" data-gedit="upload-cover" data-gid="' + guide.id + '">更换封面</button><button type="button" class="chip-btn chip-btn--sm chip-btn--quiet" data-gedit="remove-cover" data-gid="' + guide.id + '">移除封面</button></div>' : '') +
+        '</figure>';
+    }
+    if (!editing) return '';
+    return '<button type="button" class="guide-upload" data-gedit="upload-cover" data-gid="' + guide.id + '">' +
+      '<svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>上传封面</button>';
+  }
+  function mediaHtml(guide) {
+    var list = guide.images || [];
+    var html = '';
+    if (list.length) {
+      html += '<div class="guide-images">' + list.map(function (image) {
+        var url = imageUrl(image.imageId);
+        return '<figure class="guide-figure" data-media-id="' + escapeHtml(image.id) + '">' +
+          (url ? '<img src="' + url + '" alt="' + escapeHtml(image.caption || guide.title) + '" loading="lazy" />' : '<span class="guide-image-missing caption-2">图片缺失</span>') +
+          '<figcaption class="caption-2 guide-caption" data-gid="' + guide.id + '" data-media="' + escapeHtml(image.id) + '"' + (editing ? ' contenteditable="true" spellcheck="false"' : '') + '>' + highlight(image.caption, state.query) + '</figcaption>' +
+          (editing ? '<button type="button" class="guide-image-del" data-gedit="delete-image" data-gid="' + guide.id + '" data-media="' + escapeHtml(image.id) + '" aria-label="删除这张配图"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>' : '') +
+          '</figure>';
+      }).join('') + '</div>';
+    }
+    if (editing) {
+      html += '<button type="button" class="guide-upload' + (list.length ? ' guide-upload--tile' : '') + '" data-gedit="upload-images" data-gid="' + guide.id + '">' +
+        '<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>' + (list.length ? '添加图片' : '添加图片') + '</button>';
+    }
+    return html;
+  }
+  function blockHtml(guide, block, blockIndex) {
+    var editable = editing ? ' contenteditable="true" spellcheck="false" data-gid="' + guide.id + '" data-block="' + blockIndex + '"' : '';
+    if (block.type === 'ul') {
+      var items = (block.items || []).map(function (item, itemIndex) {
+        return '<li class="guide-li">' +
+          '<span class="body-3" data-gid="' + guide.id + '" data-block="' + blockIndex + '" data-item="' + itemIndex + '"' + (editing ? ' contenteditable="true" spellcheck="false"' : '') + '>' + highlight(item, state.query) + '</span>' +
+          (editing ? '<button type="button" class="guide-item-del" data-gedit="delete-item" data-gid="' + guide.id + '" data-block="' + blockIndex + '" data-item="' + itemIndex + '" aria-label="删除这一条"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>' : '') +
+          '</li>';
+      }).join('');
+      return '<div class="guide-block" data-block-shell="' + blockIndex + '">' +
+        '<ul class="guide-ul">' + items + '</ul>' +
+        (editing ? '<div class="guide-block-actions"><button type="button" class="chip-btn chip-btn--sm" data-gedit="add-item" data-gid="' + guide.id + '" data-block="' + blockIndex + '">加一条</button><button type="button" class="chip-btn chip-btn--sm chip-btn--quiet" data-gedit="delete-block" data-gid="' + guide.id + '" data-block="' + blockIndex + '">删除这段</button></div>' : '') +
+        '</div>';
+    }
+    return '<div class="guide-block" data-block-shell="' + blockIndex + '">' +
+      '<p class="body-3 guide-p"' + editable + '>' + highlight(block.text, state.query) + '</p>' +
+      (editing ? '<div class="guide-block-actions"><button type="button" class="chip-btn chip-btn--sm chip-btn--quiet" data-gedit="delete-block" data-gid="' + guide.id + '" data-block="' + blockIndex + '">删除这段</button></div>' : '') +
+      '</div>';
+  }
+  function articleHtml(guide) {
+    var query = state.query;
+    var tags = editing
+      ? '<div class="guide-tags"><span class="guide-tag-edit caption-4" contenteditable="true" spellcheck="false" data-gid="' + guide.id + '" data-gfield="tags">' + escapeHtml((guide.tags || []).join('、')) + '</span><span class="caption-2 guide-tags-hint">用「、」或逗号分隔</span></div>'
+      : '<div class="guide-tags">' + (guide.tags || []).map(function (tag) {
+          return '<span class="guide-tag">' + highlight(tag, query) + '</span>';
+        }).join('') + '</div>';
+    var fieldAttr = editing ? ' contenteditable="true" spellcheck="false"' : '';
+    return '<article class="guide-article' + (editing ? ' is-editing' : '') + '" id="g-' + escapeHtml(guide.id) + '" data-guide-id="' + escapeHtml(guide.id) + '">' +
+      '<header class="guide-article-head">' +
+        '<div class="guide-meta">' +
+          '<span class="guide-category caption-3"' + (editing ? ' contenteditable="true" spellcheck="false" data-gid="' + guide.id + '" data-gfield="category"' : '') + '>' + highlight(guide.category, query) + '</span>' +
+          '<a class="guide-anchor caption-3" href="#g-' + escapeHtml(guide.id) + '">#' + escapeHtml(guide.id) + '</a>' +
+        '</div>' +
+        '<h2 class="heading-4"' + (editing ? ' contenteditable="true" spellcheck="false" data-gid="' + guide.id + '" data-gfield="title"' : '') + '>' + highlight(guide.title, query) + '</h2>' +
+        '<p class="body-3 guide-summary"' + (editing ? ' contenteditable="true" spellcheck="false" data-gid="' + guide.id + '" data-gfield="summary"' : '') + '>' + highlight(guide.summary, query) + '</p>' +
+        tags +
+        (editing ? '<div class="guide-article-actions"><button type="button" class="chip-btn chip-btn--sm" data-gedit="add-block" data-gid="' + guide.id + '">加一段文字</button><button type="button" class="chip-btn chip-btn--sm chip-btn--quiet" data-gedit="delete-article" data-gid="' + guide.id + '">删除这篇</button></div>' : '') +
+      '</header>' +
+      coverHtml(guide) +
+      mediaHtml(guide) +
+      '<div class="guide-body">' + (guide.blocks || []).map(function (block, blockIndex) {
+        return blockHtml(guide, block, blockIndex);
+      }).join('') + '</div>' +
+      '</article>';
+  }
   function renderChips() {
-    if (!chipsEl) return;
-    chipsEl.textContent = '';
-    ['全部'].concat(categories()).forEach(function (name) {
+    if (!els.chips) return;
+    var names = ['全部'];
+    guides.forEach(function (guide) {
+      if (guide.category && names.indexOf(guide.category) === -1) names.push(guide.category);
+    });
+    if (names.indexOf(state.category) === -1) state.category = '全部';
+    els.chips.textContent = '';
+    names.forEach(function (name) {
       var chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip' + (state.category === name ? ' is-active' : '');
-      chip.dataset.category = name;
       chip.textContent = name;
       chip.setAttribute('aria-pressed', state.category === name ? 'true' : 'false');
       chip.addEventListener('click', function () {
         state.category = name;
         renderChips();
-        render();
+        renderList();
       });
-      chipsEl.appendChild(chip);
+      els.chips.appendChild(chip);
+    });
+  }
+  function renderList() {
+    if (!els.list) return;
+    var results = currentResults();
+    els.list.innerHTML = results.map(function (entry) { return articleHtml(entry.item); }).join('');
+    if (els.empty) els.empty.hidden = results.length !== 0;
+    if (els.info) {
+      if (state.query) {
+        els.info.textContent = '找到 ' + results.length + ' 篇攻略 · 关键词「' + state.query + '」' + (state.category === '全部' ? '' : ' · 分类：' + state.category);
+      } else {
+        els.info.textContent = '共 ' + results.length + ' 篇攻略' + (state.category === '全部' ? '' : ' · 分类：' + state.category) + '，按 Ctrl / Cmd + K 快速搜索。';
+      }
+    }
+    if (els.clear) els.clear.hidden = !state.query;
+    if (els.addArticle) els.addArticle.hidden = !editing;
+  }
+  function renderAll() {
+    renderChips();
+    renderList();
+    updateEditUi();
+  }
+  function updateEditUi() {
+    document.body.classList.toggle('is-editing', editing);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-edit-label]'), function (el) {
+      el.textContent = editing ? '完成' : '编辑';
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-edit-toggle]'), function (btn) {
+      btn.setAttribute('aria-pressed', String(editing));
+    });
+  }
+  function setEditing(next) {
+    editing = Boolean(next);
+    updateEditUi();
+    renderList();
+    if (!editing) saveNow();
+  }
+
+  /* ---------- 编辑回调 ---------- */
+  function writeField(el) {
+    var guide = findGuide(el.getAttribute('data-gid'));
+    if (!guide) return;
+    var field = el.getAttribute('data-gfield');
+    if (field === 'tags') {
+      guide.tags = el.innerText.split(/[、,，\n]+/).map(function (tag) { return tag.trim(); }).filter(Boolean).slice(0, 8);
+      queueSave();
+      return;
+    }
+    if (field) {
+      guide[field] = el.innerText.replace(/\r/g, '');
+      queueSave();
+      return;
+    }
+    var blockIndex = el.getAttribute('data-block');
+    if (blockIndex == null) {
+      var mediaId = el.getAttribute('data-media');
+      if (mediaId) {
+        (guide.images || []).forEach(function (image) {
+          if (image.id === mediaId) image.caption = el.innerText.replace(/\r|\n/g, ' ').slice(0, 60);
+        });
+        queueSave();
+      }
+      return;
+    }
+    var block = (guide.blocks || [])[Number(blockIndex)];
+    if (!block) return;
+    var itemIndex = el.getAttribute('data-item');
+    if (itemIndex == null) {
+      if (block.type === 'p') block.text = el.innerText.replace(/\r/g, '');
+    } else if (block.type === 'ul') {
+      block.items[Number(itemIndex)] = el.innerText.replace(/\r/g, '');
+    }
+    queueSave();
+  }
+  function normalizeField(el) {
+    var text = (el.innerText || '').replace(/\r/g, '');
+    if (el.getAttribute('data-gfield') === 'tags') {
+      el.textContent = el.textContent;
+      writeField(el);
+      return;
+    }
+    text = text.replace(/\s+$/g, '');
+    if (el.getAttribute('data-block') != null && el.getAttribute('data-item') == null) text = text.replace(/\n{3,}/g, '\n\n');
+    else text = text.replace(/\s*\n\s*/g, ' ');
+    if (el.textContent !== text) el.textContent = text;
+    writeField(el);
+  }
+
+  /* ---------- 图片上传 ---------- */
+  function openImagePicker(target) {
+    pendingUpload = target;
+    if (!els.filePicker) return;
+    els.filePicker.multiple = target.kind === 'images';
+    els.filePicker.value = '';
+    els.filePicker.click();
+  }
+  function addGuideImages(files, target) {
+    var list = Array.prototype.slice.call(files || []).filter(function (file) { return file && /^image\//.test(file.type); });
+    if (!list.length) { toast('请选择图片文件'); return; }
+    var guide = findGuide(target.gid);
+    if (!guide) return;
+    var maxSize = target.kind === 'cover' ? 1800 : 1400;
+    var accepted = [];
+    var chain = Promise.resolve();
+    list.forEach(function (file) {
+      chain = chain.then(function () {
+        return prepareImage(file, maxSize).then(function (prepared) {
+          var id = uid('gimg');
+          var record = {
+            id: id,
+            blob: prepared.blob,
+            mime: prepared.mime,
+            width: prepared.width,
+            height: prepared.height,
+            name: file.name || 'image',
+            createdAt: Date.now()
+          };
+          if (storage.ok) return storage.put(STORE_IMAGES, id, record).then(function () { registerImage(record); accepted.push(id); });
+          registerImage(record);
+          accepted.push(id);
+        }).catch(function (err) {
+          console.warn('[guide] image failed', err);
+          toast('这张图片没能读取：' + (file.name || '未知文件'));
+        });
+      });
+    });
+    chain.then(function () {
+      if (!accepted.length) return;
+      if (target.kind === 'cover') {
+        var previous = guide.coverId;
+        guide.coverId = accepted[accepted.length - 1];
+        if (previous) removeImageIfUnused(previous);
+      } else {
+        accepted.forEach(function (imageId) {
+          guide.images.push({ id: uid('gmedia'), imageId: imageId, caption: '' });
+        });
+      }
+      renderAll();
+      queueSave();
+      toast(target.kind === 'cover' ? '封面已更新' : '已添加 ' + accepted.length + ' 张图片');
     });
   }
 
-  function articleHtml(item, query) {
-    var tags = (item.tags || []).map(function (tag) {
-      return '<span class="guide-tag">' + search.highlight(tag, query) + '</span>';
-    }).join('');
-    var body = (item.blocks || []).map(function (block) {
-      if (block.type === 'ul') {
-        var items = (block.items || []).map(function (entry) {
-          return '<li class="body-3">' + search.highlight(entry, query) + '</li>';
-        }).join('');
-        return '<ul class="guide-ul">' + items + '</ul>';
-      }
-      return '<p class="body-3 guide-p">' + search.highlight(block.text, query) + '</p>';
-    }).join('');
-    return '<article class="guide-article reveal is-visible" id="g-' + item.id + '">' +
-      '<header class="guide-article-head">' +
-        '<div class="guide-meta">' +
-          '<span class="guide-category caption-3">' + search.highlight(item.category, query) + '</span>' +
-          '<a class="guide-anchor caption-3" href="#g-' + item.id + '" aria-label="这篇攻略的链接">#' + item.id + '</a>' +
-        '</div>' +
-        '<h2 class="heading-4">' + search.highlight(item.title, query) + '</h2>' +
-        '<p class="body-3 guide-summary">' + search.highlight(item.summary, query) + '</p>' +
-        '<div class="guide-tags">' + tags + '</div>' +
-      '</header>' +
-      '<div class="guide-body">' + body + '</div>' +
-    '</article>';
-  }
+  /* ---------- 结构编辑 ---------- */
+  function handleEditAction(name, el) {
+    var gid = el.getAttribute('data-gid');
+    var guide = findGuide(gid);
+    var blockIndex = el.getAttribute('data-block') == null ? -1 : Number(el.getAttribute('data-block'));
+    var itemIndex = el.getAttribute('data-item') == null ? -1 : Number(el.getAttribute('data-item'));
+    var mediaId = el.getAttribute('data-media');
 
-  function render() {
-    if (!listEl) return;
-    var results;
-    var query = state.query;
-    if (query) {
-      results = search.search(index, query).filter(function (entry) {
-        return state.category === '全部' || entry.item.category === state.category;
+    if (name === 'add-article') {
+      var created = normalizeGuide({ id: uid('guide'), category: '攻略', title: '新的攻略', summary: '写一句简介，让读者知道这篇讲什么。', tags: [], blocks: [{ type: 'p', text: '从这里开始写。' }] }, guides.length);
+      guides.unshift(created);
+      renderAll();
+      queueSave();
+      var titleEl = els.list.querySelector('[data-guide-id="' + created.id + '"] [data-gfield="title"]');
+      if (titleEl) focusEditable(titleEl);
+      toast('已新增一篇攻略，直接改标题就行');
+      return;
+    }
+    if (!guide) return;
+
+    if (name === 'delete-article') {
+      confirmAction({
+        title: '删除攻略',
+        text: '确定删除《' + guide.title + '》吗？这篇的文字和配图会一起移除。',
+        okText: '删除'
+      }).then(function (confirmed) {
+        if (!confirmed) return;
+        var removedImages = [guide.coverId].concat((guide.images || []).map(function (image) { return image.imageId; })).filter(Boolean);
+        var index = indexOfGuide(guide.id);
+        if (index !== -1) guides.splice(index, 1);
+        removedImages.forEach(removeImageIfUnused);
+        renderAll();
+        queueSave();
+        toast('攻略已删除');
       });
-    } else {
-      results = index
-        .filter(function (item) { return state.category === '全部' || item.category === state.category; })
-        .map(function (item) { return { item: item, score: 0 }; });
+      return;
     }
-
-    listEl.innerHTML = results.map(function (entry) {
-      return articleHtml(entry.item, query);
-    }).join('');
-
-    var total = results.length;
-    if (emptyEl) emptyEl.hidden = total !== 0;
-    if (infoEl) {
-      if (query) {
-        infoEl.textContent = '找到 ' + total + ' 篇攻略 · 关键词「' + query + '」' + (state.category === '全部' ? '' : ' · 分类：' + state.category);
-      } else {
-        infoEl.textContent = '共 ' + total + ' 篇攻略' + (state.category === '全部' ? '' : ' · 分类：' + state.category) + '，按 Ctrl / Cmd + K 快速搜索。';
+    if (name === 'add-block') {
+      guide.blocks.push({ type: 'p', text: '新的一段，写点什么。' });
+      renderAll();
+      queueSave();
+      var blocks = els.list.querySelectorAll('[data-guide-id="' + guide.id + '"] [data-block]');
+      if (blocks.length) focusEditable(blocks[blocks.length - 1]);
+      return;
+    }
+    if (name === 'delete-block') {
+      guide.blocks.splice(blockIndex, 1);
+      if (!guide.blocks.length) guide.blocks.push({ type: 'p', text: '' });
+      renderAll();
+      queueSave();
+      return;
+    }
+    if (name === 'add-item') {
+      var block = guide.blocks[blockIndex];
+      if (block && block.type === 'ul') {
+        block.items.push('新的一条');
+        renderAll();
+        queueSave();
+        var items = els.list.querySelectorAll('[data-guide-id="' + guide.id + '"] [data-block="' + blockIndex + '"][data-item]');
+        if (items.length) focusEditable(items[items.length - 1]);
+      }
+      return;
+    }
+    if (name === 'delete-item') {
+      var block2 = guide.blocks[blockIndex];
+      if (block2 && block2.type === 'ul') {
+        block2.items.splice(itemIndex, 1);
+        if (!block2.items.length) block2.items.push('新的一条');
+        renderAll();
+        queueSave();
+      }
+      return;
+    }
+    if (name === 'upload-cover') { openImagePicker({ kind: 'cover', gid: guide.id }); return; }
+    if (name === 'remove-cover') {
+      var cover = guide.coverId;
+      guide.coverId = null;
+      removeImageIfUnused(cover);
+      renderAll();
+      queueSave();
+      toast('封面已移除');
+      return;
+    }
+    if (name === 'upload-images') { openImagePicker({ kind: 'images', gid: guide.id }); return; }
+    if (name === 'delete-image') {
+      var mediaIndex = -1;
+      (guide.images || []).forEach(function (image, index) {
+        if (image.id === mediaId) mediaIndex = index;
+      });
+      if (mediaIndex !== -1) {
+        var removed = guide.images.splice(mediaIndex, 1)[0];
+        removeImageIfUnused(removed.imageId);
+        renderAll();
+        queueSave();
       }
     }
-    if (clearEl) clearEl.hidden = !query;
-    if (!total) {
-      listEl.innerHTML = '';
+  }
+  function focusEditable(el) {
+    if (!el) return;
+    el.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    var selection = window.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
     }
   }
 
-  function setQuery(value) {
-    state.query = String(value || '').trim();
-    render();
+  /* ---------- 数据准备 ---------- */
+  function loadSavedGuides() {
+    return new Promise(function (resolve) {
+      if (storage.ok) {
+        storage.get(STORE_STATE, 'guides').then(function (saved) {
+          if (Array.isArray(saved) && saved.length) { resolve(saved); return; }
+          resolve(readLocalBackup());
+        }).catch(function () { resolve(readLocalBackup()); });
+      } else {
+        resolve(readLocalBackup());
+      }
+    });
+  }
+  function readLocalBackup() {
+    try {
+      var raw = localStorage.getItem(LS_BACKUP);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+  function fetchPublished() {
+    return fetch(PUBLISHED_URL + '?t=' + Date.now(), { cache: 'no-store' }).then(function (response) {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(function (payload) {
+      if (!payload || payload.app !== APP_SIGNATURE || !Array.isArray(payload.guides)) return null;
+      return payload;
+    }).catch(function () { return null; });
+  }
+  function hydratePublishedImages(payload) {
+    var entries = Object.entries(payload.images || {});
+    var chain = Promise.resolve();
+    entries.forEach(function (entry) {
+      var id = entry[0];
+      var source = entry[1];
+      if (!source || typeof source.dataUrl !== 'string') return;
+      chain = chain.then(function () {
+        try {
+          var blob = dataUrlToBlob(source.dataUrl);
+          var record = { id: id, blob: blob, mime: source.mime || blob.type, width: source.width || 0, height: source.height || 0, name: source.name || 'image', createdAt: Date.now() };
+          registerImage(record);
+          if (storage.ok) return storage.put(STORE_IMAGES, id, record);
+        } catch (err) {
+          console.warn('[guide] published image failed', id, err);
+        }
+        return null;
+      });
+    });
+    return chain;
   }
 
-  function debounceRender(value) {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(function () { setQuery(value); }, 140);
+  /* ---------- 导出 / 导入 / 重置 ---------- */
+  function buildPayload() {
+    var payload = { app: APP_SIGNATURE, version: APP_VERSION, guides: guides, images: {} };
+    var referenced = referencedImageIds();
+    var entries = Object.keys(referenced).map(function (id) { return [id, images.get(id)]; }).filter(function (entry) { return entry[1]; });
+    var chain = Promise.resolve();
+    entries.forEach(function (entry) {
+      chain = chain.then(function () {
+        return blobToDataUrl(entry[1].blob).then(function (dataUrl) {
+          payload.images[entry[0]] = {
+            mime: entry[1].mime,
+            width: entry[1].width,
+            height: entry[1].height,
+            name: entry[1].name,
+            dataUrl: dataUrl
+          };
+        });
+      });
+    });
+    return chain.then(function () { return payload; });
+  }
+  function exportGuides() {
+    buildPayload().then(function (payload) {
+      payload.exportedAt = new Date().toISOString();
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var anchor = document.createElement('a');
+      var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      anchor.href = url;
+      anchor.download = 'wink-guides-backup-' + stamp + '.json';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+      toast('攻略备份已下载。');
+    }).catch(function (err) {
+      console.warn('[guide] export failed', err);
+      toast('导出失败：' + (err && err.message ? err.message : '未知错误'));
+    });
+  }
+  function clearImagesAndState() {
+    Array.from(images.values()).forEach(function (record) { URL.revokeObjectURL(record.url); });
+    images.clear();
+    if (storage.ok) {
+      storage.clear(STORE_IMAGES).catch(function () {});
+      storage.del(STORE_STATE, 'guides').catch(function () {});
+    }
+  }
+  function replaceWithPayload(payload) {
+    clearImagesAndState();
+    return hydratePublishedImages(payload).then(function () {
+      guides = normalizeGuides(payload.guides);
+      renderAll();
+      queueSave();
+    });
+  }
+  function importBackup(file) {
+    file.text().then(function (text) {
+      var payload = JSON.parse(text);
+      if (!payload || (payload.app !== APP_SIGNATURE && payload.app !== 'wink-station') || !Array.isArray(payload.guides)) {
+        throw new Error('这不是攻略备份文件');
+      }
+      return confirmAction({
+        title: '导入攻略备份',
+        text: '导入会覆盖当前浏览器里的全部攻略内容和图片，确定继续吗？',
+        okText: '导入并覆盖'
+      }).then(function (confirmed) {
+        if (!confirmed) return null;
+        return replaceWithPayload(payload).then(function () { toast('攻略备份已导入'); });
+      });
+    }).catch(function (err) {
+      console.warn('[guide] import failed', err);
+      toast('导入失败：' + (err && err.message ? err.message : '文件无法读取'));
+    });
+  }
+  function resetGuides() {
+    confirmAction({
+      title: '恢复默认攻略',
+      text: '会清空你改过的攻略与上传的图片，恢复成初始示例。建议先导出备份。',
+      okText: '恢复默认'
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      clearImagesAndState();
+      guides = defaultGuides();
+      renderAll();
+      queueSave();
+      toast('已恢复默认攻略');
+    });
   }
 
+  /* ---------- 发布到仓库 ---------- */
+  function loadSettings() {
+    var settings = { repo: 'hutao48/petit-planet-wink', branch: 'main', path: 'data/guides.json', token: '' };
+    try {
+      var raw = localStorage.getItem(LS_SETTINGS);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (saved && saved.repo) settings.repo = saved.repo;
+        if (saved && saved.branch) settings.branch = saved.branch;
+        if (saved && saved.path) settings.path = saved.path;
+      }
+    } catch (err) { /* ignore */ }
+    try {
+      var token = localStorage.getItem(LS_TOKEN);
+      if (token) settings.token = token;
+    } catch (err) { /* ignore */ }
+    return settings;
+  }
+  function saveSettings(settings) {
+    try {
+      localStorage.setItem(LS_SETTINGS, JSON.stringify({ repo: settings.repo, branch: settings.branch, path: settings.path }));
+      if (settings.token) localStorage.setItem(LS_TOKEN, settings.token);
+    } catch (err) { /* ignore */ }
+  }
+  function readSyncForm() {
+    return {
+      repo: (els.syncRepo ? els.syncRepo.value.trim() : '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, ''),
+      branch: (els.syncBranch ? els.syncBranch.value.trim() : '') || 'main',
+      path: (els.syncPath ? els.syncPath.value.trim() : 'data/guides.json').replace(/^\/+/, ''),
+      token: els.syncToken ? els.syncToken.value.trim() : ''
+    };
+  }
+  function syncError(message) {
+    if (!els.syncError) return;
+    els.syncError.textContent = message || '';
+    els.syncError.hidden = !message;
+  }
+  function setSyncBusy(value) {
+    syncBusy = Boolean(value);
+    [els.syncRepo, els.syncBranch, els.syncPath, els.syncToken].forEach(function (field) {
+      if (field) field.disabled = syncBusy;
+    });
+    if (els.syncDialog) {
+      Array.prototype.forEach.call(els.syncDialog.querySelectorAll('[data-action="sync-publish"], [data-action="sync-pull"]'), function (button) {
+        button.disabled = syncBusy;
+      });
+      var publishButton = els.syncDialog.querySelector('[data-action="sync-publish"]');
+      if (publishButton) publishButton.textContent = syncBusy ? '处理中…' : '发布到仓库';
+    }
+  }
+  function updateSyncStatus() {
+    if (!els.syncStatus) return;
+    var last = null;
+    try { last = JSON.parse(localStorage.getItem(LS_LAST) || 'null'); } catch (err) { last = null; }
+    els.syncStatus.textContent = '';
+    var line = document.createElement('p');
+    line.className = 'body-6';
+    if (last && last.doneAt) {
+      line.textContent = '上次发布：' + new Date(last.doneAt).toLocaleString('zh-CN') + (last.sha ? ' · 提交 ' + String(last.sha).slice(0, 7) : '');
+    } else {
+      line.textContent = '还没有从这个浏览器发布过攻略。首次发布会创建攻略数据文件。';
+    }
+    els.syncStatus.appendChild(line);
+    var settings = loadSettings();
+    var link = document.createElement('a');
+    link.className = 'link-btn';
+    link.href = 'https://github.com/' + settings.repo + '/blob/' + encodeURIComponent(settings.branch) + '/' + settings.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '在 GitHub 查看攻略数据文件';
+    els.syncStatus.appendChild(link);
+  }
+  function openSyncDialog() {
+    if (!els.syncDialog) return;
+    var settings = loadSettings();
+    if (els.syncRepo) els.syncRepo.value = settings.repo;
+    if (els.syncBranch) els.syncBranch.value = settings.branch;
+    if (els.syncPath) els.syncPath.value = settings.path;
+    if (els.syncToken) els.syncToken.value = settings.token;
+    syncError('');
+    setSyncBusy(false);
+    updateSyncStatus();
+    if (!els.syncDialog.open) els.syncDialog.showModal();
+    if (!settings.token) toast('第一次同步需要填一个 GitHub Token，只保存在这台浏览器里。', 5600);
+  }
+  function encodeBase64Utf8(text) {
+    var bytes = new TextEncoder().encode(text);
+    var binary = '';
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+  function publishGuides() {
+    if (syncBusy) return;
+    var settings = readSyncForm();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(settings.repo)) { syncError('仓库格式应形如 owner/repo。'); return; }
+    if (!settings.token) { syncError('请先填写 GitHub Token（需要 Contents 读写权限）。'); return; }
+    saveSettings(settings);
+    setSyncBusy(true);
+    syncError('');
+    buildPayload().then(function (payload) {
+      payload.publishedAt = new Date().toISOString();
+      var json = JSON.stringify(payload);
+      if (json.length > 12 * 1024 * 1024) throw new Error('内容超过 12MB，先删掉一些图片再发布。');
+      var encodedPath = settings.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      var apiBase = 'https://api.github.com/repos/' + settings.repo + '/contents/' + encodedPath;
+      var headers = {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + settings.token,
+        'X-GitHub-Api-Version': '2022-11-28'
+      };
+      return fetch(apiBase + '?ref=' + encodeURIComponent(settings.branch), { headers: headers, cache: 'no-store' }).then(function (current) {
+        if (current.status === 401 || current.status === 403) throw new Error('Token 无效，或没有该仓库的 Contents 读写权限（HTTP ' + current.status + '）。');
+        if (current.status >= 500) throw new Error('GitHub 暂时不可用（HTTP ' + current.status + '），稍后再试。');
+        var sha = null;
+        if (current.status === 200) {
+          return current.json().then(function (info) { return info.sha || null; });
+        }
+        return null;
+      }).then(function (sha) {
+        var body = {
+          message: 'chore(guides): 更新 Wink 攻略 · ' + new Date().toISOString().slice(0, 16).replace('T', ' '),
+          content: encodeBase64Utf8(json),
+          branch: settings.branch
+        };
+        if (sha) body.sha = sha;
+        return fetch(apiBase, {
+          method: 'PUT',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+          body: JSON.stringify(body)
+        });
+      }).then(function (put) {
+        return put.json().catch(function () { return {}; }).then(function (result) {
+          if (!put.ok) {
+            throw new Error('发布失败（HTTP ' + put.status + '）' + (result && result.message ? '：' + result.message : ''));
+          }
+          var commitSha = result.commit && result.commit.sha ? result.commit.sha : '';
+          try {
+            localStorage.setItem(LS_LAST, JSON.stringify({ doneAt: Date.now(), sha: commitSha, repo: settings.repo, branch: settings.branch, path: settings.path }));
+          } catch (err) { /* ignore */ }
+          updateSyncStatus();
+          toast('攻略已发布到仓库，GitHub Pages 大约 1 分钟后自动更新。', 6200);
+        });
+      });
+    }).catch(function (err) {
+      console.warn('[guide] publish failed', err);
+      syncError(err && err.message ? err.message : '发布失败，请稍后重试。');
+    }).then(function () {
+      setSyncBusy(false);
+    });
+  }
+  function pullPublished() {
+    if (syncBusy) return;
+    confirmAction({
+      title: '载入已发布攻略',
+      text: '会用仓库里的 data/guides.json 覆盖当前浏览器里的攻略内容和图片，确定继续吗？',
+      okText: '载入并覆盖'
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      setSyncBusy(true);
+      syncError('');
+      fetchPublished().then(function (payload) {
+        if (!payload) throw new Error('没有找到可用的攻略数据文件（data/guides.json）。');
+        return replaceWithPayload(payload).then(function () { toast('已载入仓库里的攻略版本。'); });
+      }).catch(function (err) {
+        console.warn('[guide] pull failed', err);
+        syncError(err && err.message ? err.message : '载入失败，请稍后重试。');
+      }).then(function () { setSyncBusy(false); });
+    });
+  }
+
+  /* ---------- 事件 ---------- */
+  function handleAction(name) {
+    if (name === 'toggle-edit') { setEditing(!editing); return; }
+    if (name === 'export') { exportGuides(); return; }
+    if (name === 'import') { if (els.importPicker) { els.importPicker.value = ''; els.importPicker.click(); } return; }
+    if (name === 'sync') { openSyncDialog(); return; }
+    if (name === 'help') { if (els.helpDialog && !els.helpDialog.open) els.helpDialog.showModal(); return; }
+    if (name === 'sync-publish') { publishGuides(); return; }
+    if (name === 'sync-pull') { pullPublished(); return; }
+    if (name === 'reset') { resetGuides(); }
+  }
+  function bindEvents() {
+    document.addEventListener('click', function (event) {
+      var target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+
+      var confirmButton = target.closest('[data-gconfirm]');
+      if (confirmButton) {
+        var value = confirmButton.getAttribute('data-gconfirm');
+        if (confirmResolver) {
+          var resolve = confirmResolver;
+          confirmResolver = null;
+          closeDialog(els.confirmDialog);
+          resolve(value === 'ok');
+        }
+        return;
+      }
+      var closeButton = target.closest('[data-close-dialog]');
+      if (closeButton) { closeDialog(closeButton.closest('dialog')); return; }
+
+      if (editing && target.closest('[contenteditable="true"]')) return;
+
+      var editButton = target.closest('[data-gedit]');
+      if (editButton) {
+        handleEditAction(editButton.getAttribute('data-gedit'), editButton);
+        return;
+      }
+      var action = target.closest('[data-action]');
+      if (action) { handleAction(action.getAttribute('data-action')); return; }
+    });
+
+    document.addEventListener('input', function (event) {
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      var editable = target.closest('[contenteditable="true"]');
+      if (!editable) return;
+      writeField(editable);
+    });
+    document.addEventListener('focusout', function (event) {
+      var target = event.target;
+      if (!(target instanceof Element)) return;
+      var editable = target.closest('[contenteditable="true"]');
+      if (editable) normalizeField(editable);
+    });
+
+    if (els.input) {
+      els.input.addEventListener('input', function () {
+        window.clearTimeout(searchTimer);
+        var value = els.input.value;
+        searchTimer = window.setTimeout(function () {
+          state.query = String(value || '').trim();
+          renderList();
+        }, 140);
+      });
+      els.input.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') { els.input.value = ''; state.query = ''; renderList(); }
+      });
+    }
+    if (els.form) {
+      els.form.addEventListener('submit', function (event) { event.preventDefault(); state.query = els.input ? els.input.value.trim() : ''; renderList(); });
+    }
+    if (els.clear) {
+      els.clear.addEventListener('click', function () {
+        if (els.input) { els.input.value = ''; els.input.focus(); }
+        state.query = '';
+        renderList();
+      });
+    }
+    if (els.reset) {
+      els.reset.addEventListener('click', function () {
+        state.category = '全部';
+        state.query = '';
+        if (els.input) els.input.value = '';
+        renderChips();
+        renderList();
+      });
+    }
+    if (els.filePicker) {
+      els.filePicker.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(els.filePicker.files || []);
+        var target = pendingUpload;
+        pendingUpload = null;
+        els.filePicker.value = '';
+        if (!files.length || !target) return;
+        addGuideImages(files, target);
+      });
+    }
+    if (els.importPicker) {
+      els.importPicker.addEventListener('change', function () {
+        var file = els.importPicker.files && els.importPicker.files[0];
+        els.importPicker.value = '';
+        if (file) importBackup(file);
+      });
+    }
+    [els.helpDialog, els.confirmDialog, els.syncDialog].forEach(function (dialog) {
+      if (!dialog) return;
+      dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) dialog.close();
+      });
+    });
+    if (els.confirmDialog) {
+      els.confirmDialog.addEventListener('close', function () {
+        if (confirmResolver) {
+          var resolve = confirmResolver;
+          confirmResolver = null;
+          resolve(false);
+        }
+      });
+    }
+    if (els.syncDialog) {
+      [els.syncRepo, els.syncBranch, els.syncPath, els.syncToken].forEach(function (field) {
+        if (!field) return;
+        field.addEventListener('change', function () { saveSettings(readSyncForm()); });
+      });
+    }
+
+    document.addEventListener('keydown', function (event) {
+      var isCtrlE = (event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'e';
+      if (isCtrlE) {
+        event.preventDefault();
+        setEditing(!editing);
+        return;
+      }
+      var isCtrlK = (event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k';
+      if (isCtrlK) {
+        event.preventDefault();
+        if (els.input) { els.input.focus(); els.input.select(); }
+        return;
+      }
+      if (event.key === '/' && document.activeElement !== els.input) {
+        if (event.target && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+        if (event.target && event.target.closest && event.target.closest('[contenteditable="true"]')) return;
+        event.preventDefault();
+        if (els.input) els.input.focus();
+      }
+    });
+
+    window.addEventListener('pagehide', function () {
+      if (!dirty) return;
+      if (storage.ok) storage.put(STORE_STATE, 'guides', guides).catch(function () {});
+      try { localStorage.setItem(LS_BACKUP, JSON.stringify(guides)); } catch (err) { /* ignore */ }
+    });
+  }
+
+  /* ---------- 深链接 ---------- */
   function scrollToHash() {
     if (!window.location.hash) return;
     var target = document.getElementById(window.location.hash.slice(1));
@@ -142,62 +1195,47 @@
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       target.classList.add('is-flash');
       window.setTimeout(function () { target.classList.remove('is-flash'); }, 1600);
-    }, 120);
+    }, 150);
   }
 
-  if (inputEl) {
-    inputEl.addEventListener('input', function () {
-      debounceRender(inputEl.value);
-    });
-    inputEl.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') {
-        inputEl.value = '';
-        setQuery('');
+  /* ---------- 启动 ---------- */
+  function init() {
+    storage.open().catch(function (err) { console.warn('[guide] IndexedDB unavailable', err); storage.ok = false; }).then(function () {
+      if (storage.ok) {
+        return storage.getAll(STORE_IMAGES).then(function (records) {
+          records.forEach(registerImage);
+        }).catch(function () {});
       }
-    });
-  }
-  if (formEl) {
-    formEl.addEventListener('submit', function (event) {
-      event.preventDefault();
-      setQuery(inputEl ? inputEl.value : '');
-    });
-  }
-  if (clearEl) {
-    clearEl.addEventListener('click', function () {
-      if (inputEl) inputEl.value = '';
-      setQuery('');
-      if (inputEl) inputEl.focus();
-    });
-  }
-  if (resetEl) {
-    resetEl.addEventListener('click', function () {
-      state.category = '全部';
-      if (inputEl) inputEl.value = '';
-      setQuery('');
-      renderChips();
-    });
-  }
-
-  document.addEventListener('keydown', function (event) {
-    var isShortcut = (event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k';
-    if (isShortcut) {
-      event.preventDefault();
-      if (inputEl) {
-        inputEl.focus();
-        inputEl.select();
+      return null;
+    }).then(function () {
+      return loadSavedGuides();
+    }).then(function (saved) {
+      if (saved) {
+        guides = normalizeGuides(saved);
+        return null;
       }
-    }
-    if (event.key === '/' && document.activeElement !== inputEl && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      if (event.target && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
-      event.preventDefault();
-      if (inputEl) inputEl.focus();
-    }
-  });
+      return fetchPublished().then(function (published) {
+        if (published) {
+          guides = normalizeGuides(published.guides);
+          return hydratePublishedImages(published);
+        }
+        guides = defaultGuides();
+        return null;
+      });
+    }).catch(function (err) {
+      console.warn('[guide] init failed', err);
+      if (!guides.length) guides = defaultGuides();
+      return null;
+    }).then(function () {
+      bindEvents();
+      renderAll();
+      updateEditUi();
+      setSaveStatus('已保存');
+      scrollToHash();
+      if (window.initWinkStarfield) window.initWinkStarfield(document.getElementById('starfield'));
+    });
+  }
 
-  window.addEventListener('hashchange', scrollToHash);
-
-  renderChips();
-  render();
-  scrollToHash();
-  if (window.initWinkStarfield) window.initWinkStarfield(document.getElementById('starfield'));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

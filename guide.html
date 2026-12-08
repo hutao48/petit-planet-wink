@@ -4,11 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>星布谷地攻略站 · Wink</title>
-<meta name="description" content="星布谷地（Petit Planet）种星人攻略：新手第一天上手、露卡树与星球成长、种植钓鱼赶海捕虫的日常节奏、家园装修、友邻社交、外观付费与平台版本信息。支持站内搜索。" />
+<meta name="description" content="星布谷地（Petit Planet）种星人攻略：新手第一天上手、露卡树与星球成长、种植钓鱼赶海捕虫的日常节奏、家园装修、友邻社交、外观付费与平台版本信息。攻略支持编辑与图片上传，站内搜索。" />
 <meta name="theme-color" content="#131209" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="星布谷地攻略站 · Wink" />
-<meta property="og:description" content="慢一点，也能玩明白。星布谷地新手、星球、生活、社交与外观攻略，支持搜索。" />
+<meta property="og:description" content="慢一点，也能玩明白。星布谷地攻略，支持站内搜索、编辑与图片上传。" />
 <meta property="og:image" content="assets/img/og.png" />
 <meta property="og:locale" content="zh_CN" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -29,6 +29,14 @@
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.4 2.3 6.1 6.7 6.7-4.4.6-6.1 2.3-6.7 6.7-.6-4.4-2.3-6.1-6.7-6.7 4.4-.6 6.1-2.3 6.7-6.7Z"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6"/><path d="m6.5 11.5 5.5-5.5 5.5 5.5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 19V8"/><path d="m7.5 12.5 4.5-4.5 4.5 4.5"/><path d="M5 5h14"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 5.9 11.6 3.2 3.2 0 0 0 7 18Z"/><path d="M12 12v6"/><path d="m9.5 14 2.5-2.5 2.5 2.5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.8c0 1.7-2.2 2-2.2 3.5"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="m6.5 7 .9 12h9.2l.9-12"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="m5 17 5-5 3 3 3-3 3 3"/></symbol>
 </svg>
 
 <canvas id="starfield" aria-hidden="true"></canvas>
@@ -43,10 +51,10 @@
       <li><a href="./index.html">首页</a></li>
       <li><a href="guide.html" aria-current="page">攻略</a></li>
     </ul>
-    <a class="btn btn-outline btn-sm" href="./index.html">
-      <svg class="icon" aria-hidden="true"><use href="#i-left"></use></svg>
-      回到星球小站
-    </a>
+    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-edit" data-edit-toggle aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+      <span data-edit-label>编辑</span>
+    </button>
   </nav>
 </header>
 
@@ -56,7 +64,7 @@
     <div class="container">
       <p class="eyebrow">WINK GUIDE · 玩家整理</p>
       <h1 class="heading-2 guide-title" id="guide-title">星布谷地攻略站<br /><span>慢一点，也能玩明白。</span></h1>
-      <p class="body-2 guide-sub">从第一天的五件小事，到露卡树、日常节奏、家园装修与外观付费。全部内容支持搜索，按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 随时开始。</p>
+      <p class="body-2 guide-sub">从第一天的五件小事，到露卡树、日常节奏、家园装修与外观付费。攻略可以自己编辑、上传图片，并且能发布回 GitHub 仓库；全部内容支持搜索，按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 随时开始。</p>
       <form class="search-bar" id="guide-search-form" role="search" aria-label="搜索攻略">
         <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
         <input id="guide-search" type="search" class="search-input" placeholder="搜索攻略：露卡树、钓鱼、装修、Switch 2…" autocomplete="off" spellcheck="false" aria-controls="guide-list" aria-describedby="search-info" />
@@ -79,6 +87,12 @@
         <p class="caption-2">换个关键词试试，或者点下面的按钮看看全部内容。</p>
         <button type="button" class="btn btn-primary btn-sm" id="guide-reset">查看全部攻略</button>
       </div>
+      <div class="guide-edit-foot">
+        <button type="button" class="btn btn-ghost btn-sm" data-gedit="add-article" id="guide-add-article">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+          新增一篇攻略
+        </button>
+      </div>
       <div class="guide-back-top">
         <a class="btn btn-ghost btn-sm" href="#main">
           <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg>
@@ -99,7 +113,7 @@
             打开 Wink 小站
           </a>
         </div>
-        <p class="caption-2 cta-note">小站里的文字和图片都可以自己改，改完还能发布到 GitHub 仓库。</p>
+        <p class="caption-2 cta-note">小站和攻略里的文字、图片都可以自己改，改完能发布到 GitHub 仓库。</p>
       </div>
     </div>
   </section>
@@ -121,6 +135,115 @@
   </div>
 </footer>
 
-<noscript><p class="noscript">这个页面需要开启 JavaScript 才能搜索攻略。</p></noscript>
+<div class="toolbar" role="toolbar" aria-label="攻略页工具">
+  <button type="button" class="btn btn-primary btn-sm" data-action="toggle-edit" data-edit-toggle aria-pressed="false">
+    <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+    <span data-edit-label>编辑</span>
+  </button>
+  <p class="save-status caption-4" id="g-save-status" aria-live="polite">已保存</p>
+  <span class="toolbar-divider" aria-hidden="true"></span>
+  <button type="button" class="tool-btn" data-action="export" title="导出攻略备份" aria-label="导出攻略备份">
+    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+    <span class="toolbar-label">导出</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="import" title="导入攻略备份" aria-label="导入攻略备份">
+    <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+    <span class="toolbar-label">导入</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="sync" title="同步攻略到 GitHub 仓库" aria-label="同步攻略到 GitHub 仓库">
+    <svg class="icon" aria-hidden="true"><use href="#i-cloud"></use></svg>
+    <span class="toolbar-label">同步</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="help" title="攻略编辑说明" aria-label="攻略编辑说明">
+    <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg>
+    <span class="toolbar-label">说明</span>
+  </button>
+</div>
+
+<dialog class="dialog" id="g-help" aria-labelledby="g-help-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="g-help-title">攻略编辑说明</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭说明">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <div class="help-block">
+      <h3 class="title-3">编辑攻略</h3>
+      <p class="body-6">点「编辑」进入编辑模式（或按 Ctrl / Cmd + E）。标题、简介、分类、标签和正文都可以直接改；每篇攻略可以上传封面图和多张配图，配图也能写图注。</p>
+      <p class="body-6">编辑模式下可以「新增一篇攻略」「加一段文字」「添加图片」；删除文章会先弹确认。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">保存在哪里</h3>
+      <p class="body-6">攻略内容（文字 + 图片）保存在当前浏览器本地，不会自动上传。点「导出」可以下载包含图片的 JSON 备份，换浏览器时「导入」恢复。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">发布到仓库</h3>
+      <p class="body-6">在「同步」里填 GitHub 仓库与 Token，点「发布到仓库」会把攻略写进仓库的 <code>data/guides.json</code>；GitHub Pages 随后自动重新部署，所有访客都能看到新攻略。首页搜索也会索引仓库里发布后的攻略。</p>
+      <p class="body-6">「载入已发布版本」会用仓库里的攻略覆盖当前浏览器内容。Token 只保存在本机浏览器。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">字体与授权</h3>
+      <p class="body-6">字体为《星布谷地》网页字体（汉仪 SDK 字库），仅作个人预览与学习用途；公开部署前请确认授权。本站是非官方粉丝页。</p>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-primary btn-sm" data-close-dialog>知道了</button>
+  </div>
+</dialog>
+
+<dialog class="dialog dialog--small" id="g-confirm" aria-labelledby="g-confirm-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="g-confirm-title">确认操作</h2>
+  </div>
+  <div class="dialog-body">
+    <p class="body-6" id="g-confirm-text"></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-ghost btn-sm" value="cancel" data-gconfirm="cancel">取消</button>
+    <button type="button" class="btn btn-primary btn-sm" value="ok" data-gconfirm="ok">确认</button>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="g-sync" aria-labelledby="g-sync-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="g-sync-title">同步攻略到 GitHub 仓库</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭同步设置">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <div class="sync-status caption-2" id="g-sync-status" aria-live="polite"></div>
+    <div class="form-grid">
+      <label class="field">
+        <span class="caption-4">仓库（owner/repo）</span>
+        <input id="g-sync-repo" class="text-input" type="text" value="hutao48/petit-planet-wink" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span class="caption-4">分支</span>
+        <input id="g-sync-branch" class="text-input" type="text" value="main" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field field--wide">
+        <span class="caption-4">攻略数据文件路径</span>
+        <input id="g-sync-path" class="text-input" type="text" value="data/guides.json" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field field--wide">
+        <span class="caption-4">GitHub Token</span>
+        <input id="g-sync-token" class="text-input" type="password" placeholder="和小站共用同一个 token 也可以" autocomplete="off" spellcheck="false" />
+      </label>
+    </div>
+    <p class="caption-2 sync-note">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。发布后 GitHub Pages 会自动重新部署（约 1 分钟）。建议使用仅对本仓库有 Contents 读写权限的 fine-grained token。</p>
+    <p class="sync-error" id="g-sync-error" role="alert" hidden></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-ghost btn-sm" data-action="sync-pull">载入已发布版本</button>
+    <button type="button" class="btn btn-primary btn-sm" data-action="sync-publish">发布到仓库</button>
+  </div>
+</dialog>
+
+<input type="file" id="g-file-picker" accept="image/*" multiple hidden />
+<input type="file" id="g-import-picker" accept="application/json,.json" hidden />
+<div class="toast-region" id="g-toast-region" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">这个页面需要开启 JavaScript 才能搜索和编辑攻略。</p></noscript>
 </body>
 </html>
