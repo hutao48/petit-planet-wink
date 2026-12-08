@@ -14,11 +14,12 @@
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
 <link rel="preload" href="assets/fonts/SDK_SC_Web-Regular.ttf" as="font" type="font/ttf" crossorigin />
-<link rel="stylesheet" href="styles.css?v=20261208c" />
-<script src="data/guides.js?v=20261208b" defer></script>
-<script src="search.js?v=20261208b" defer></script>
-<script src="starfield.js?v=20261208b" defer></script>
-<script src="guide.js?v=20261208b" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261208d" />
+<script src="data/guides.js?v=20261208d" defer></script>
+<script src="search.js?v=20261208d" defer></script>
+<script src="starfield.js?v=20261208d" defer></script>
+<script src="auth.js?v=20261208d" defer></script>
+<script src="guide.js?v=20261208d" defer></script>
 </head>
 <body class="guide-page">
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -235,12 +236,29 @@
         <span class="caption-4">攻略数据文件路径</span>
         <input id="g-sync-path" class="text-input" type="text" value="data/guides.json" autocomplete="off" spellcheck="false" />
       </label>
+    </div>
+    <div class="auth-panel" id="g-sync-auth-panel">
+      <div class="auth-panel-main">
+        <span class="auth-dot" id="g-sync-auth-dot" aria-hidden="true"></span>
+        <div>
+          <p class="body-6" id="g-sync-auth-label">未登录 GitHub</p>
+          <p class="caption-2" id="g-sync-auth-hint">登录 GitHub 账号后即可发布攻略，不需要手动填 Token。</p>
+        </div>
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-auth-action="login">登录 GitHub</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-auth-action="logout" hidden>退出登录</button>
+      </div>
+    </div>
+    <details class="auth-fallback">
+      <summary class="caption-2">使用 Token（备用）</summary>
       <label class="field field--wide">
         <span class="caption-4">GitHub Token</span>
-        <input id="g-sync-token" class="text-input" type="password" placeholder="和小站共用同一个 token 也可以" autocomplete="off" spellcheck="false" />
+        <input id="g-sync-token" class="text-input" type="password" placeholder="没有配置登录中继时可以填 fine-grained token" autocomplete="off" spellcheck="false" />
       </label>
-    </div>
-    <p class="caption-2 sync-note">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。发布后 GitHub Pages 会自动重新部署（约 1 分钟）。建议使用仅对本仓库有 Contents 读写权限的 fine-grained token。</p>
+      <p class="caption-2">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。</p>
+    </details>
+    <p class="caption-2 sync-note">发布后 GitHub Pages 会自动重新部署（约 1 分钟）。</p>
     <p class="sync-error" id="g-sync-error" role="alert" hidden></p>
   </div>
   <div class="dialog-foot">

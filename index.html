@@ -14,10 +14,11 @@
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
 <link rel="preload" href="assets/fonts/SDK_SC_Web-Regular.ttf" as="font" type="font/ttf" crossorigin />
-<link rel="stylesheet" href="styles.css?v=20261208c" />
-<script src="data/guides.js?v=20261208b" defer></script>
-<script src="search.js?v=20261208b" defer></script>
-<script src="app.js?v=20261208b" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261208d" />
+<script src="data/guides.js?v=20261208d" defer></script>
+<script src="search.js?v=20261208d" defer></script>
+<script src="auth.js?v=20261208d" defer></script>
+<script src="app.js?v=20261208d" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -421,13 +422,29 @@
         <span class="caption-4">数据文件路径</span>
         <input id="sync-path" class="text-input" type="text" value="data/site.json" autocomplete="off" spellcheck="false" />
       </label>
+    </div>
+    <div class="auth-panel" id="sync-auth-panel">
+      <div class="auth-panel-main">
+        <span class="auth-dot" id="sync-auth-dot" aria-hidden="true"></span>
+        <div>
+          <p class="body-6" id="sync-auth-label">未登录 GitHub</p>
+          <p class="caption-2" id="sync-auth-hint">登录 GitHub 账号后即可发布，不需要手动填 Token。</p>
+        </div>
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-auth-action="login">登录 GitHub</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-auth-action="logout" hidden>退出登录</button>
+      </div>
+    </div>
+    <details class="auth-fallback">
+      <summary class="caption-2">使用 Token（备用）</summary>
       <label class="field field--wide">
         <span class="caption-4">GitHub Token</span>
-        <input id="sync-token" class="text-input" type="password" placeholder="fine-grained token，需要 Contents: Read and write" autocomplete="off" spellcheck="false" />
+        <input id="sync-token" class="text-input" type="password" placeholder="没有配置登录中继时可以填 fine-grained token" autocomplete="off" spellcheck="false" />
       </label>
-    </div>
-    <p class="caption-2 sync-note">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。发布后仓库里的数据文件会更新，GitHub Pages 会自动重新部署（约 1 分钟）。</p>
-    <p class="caption-2 sync-note">建议新建一个仅对本仓库开放 <strong>Contents 读写</strong> 权限的 fine-grained token，不要使用账号密码。</p>
+      <p class="caption-2">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。</p>
+    </details>
+    <p class="caption-2 sync-note">发布后仓库里的数据文件会更新，GitHub Pages 会自动重新部署（约 1 分钟）。</p>
     <p class="sync-error" id="sync-error" role="alert" hidden></p>
   </div>
   <div class="dialog-foot">

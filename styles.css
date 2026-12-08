@@ -1516,3 +1516,61 @@ body.is-editing .guide-item-del { display: inline-flex; align-items: center; jus
     cursor: url("assets/img/cursor.png") 2 2, pointer !important;
   }
 }
+
+
+/* ---------- GitHub 登录 / 同步授权面板 ---------- */
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-75);
+  padding: var(--space-200);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+}
+.auth-panel-main { display: flex; align-items: flex-start; gap: var(--space-100); }
+.auth-dot { width: 8px; height: 8px; margin-top: 8px; flex: none; border-radius: var(--radius-full); background: var(--muted); }
+.auth-dot.is-online { background: #7CC7A8; }
+.auth-panel .body-6 { margin: 0; color: var(--text); }
+.auth-panel .caption-2 { margin: 0; }
+.auth-panel .auth-actions { display: flex; flex-wrap: wrap; gap: var(--space-75); }
+.auth-fallback {
+  padding: var(--space-100) var(--space-200);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-12);
+}
+.auth-fallback summary { color: var(--muted); cursor: pointer; }
+.auth-fallback[open] summary { margin-bottom: var(--space-100); }
+.auth-fallback .field { margin-top: var(--space-75); }
+.auth-user { display: flex; align-items: center; gap: var(--space-200); }
+.auth-avatar { width: 48px; height: 48px; border: 1px solid var(--line); border-radius: var(--radius-full); }
+.auth-user-info { display: grid; gap: var(--space-25); }
+.auth-user-info p { margin: 0; }
+.auth-actions { display: flex; flex-wrap: wrap; gap: var(--space-75); margin-top: var(--space-200); }
+.auth-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-100); margin: var(--space-200) 0; }
+.auth-code {
+  padding: var(--space-100) var(--space-200);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-8);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: 0.16em;
+}
+.auth-status { margin: 0; color: var(--muted); }
+.auth-error { min-height: 20px; margin: 0; color: #E88C7D; }
+.auth-steps { display: grid; gap: var(--space-75); padding-left: var(--space-300); }
+.auth-steps li { color: var(--text-2); }
+.auth-config { margin-top: var(--space-200); }
+.auth-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-100); }
+.auth-config-details {
+  margin-top: var(--space-200);
+  padding: var(--space-100) var(--space-200);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-8);
+}
+.auth-config-details summary { color: var(--muted); cursor: pointer; }
+.dialog--auth { width: min(560px, calc(100vw - var(--space-400))); }
+.dialog--auth .dialog-body { display: grid; gap: var(--space-200); }

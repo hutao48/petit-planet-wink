@@ -1,7 +1,7 @@
 # Wink 站 · 星布谷地
 
 一个可以直接在浏览器里编辑文字与图片的《星布谷地》种星人小站，外加一个同样能编辑的攻略站。
-纯静态、无构建；编辑内容保存在浏览器本地，填一个 GitHub Token 就能把整页内容（文字 + 图片）发布回仓库，
+纯静态、无构建；编辑内容保存在浏览器本地，登录 GitHub 账号（或改填 Token）就能把整页内容（文字 + 图片）发布回仓库，
 配合 GitHub Pages 自动部署，所有访客都能看到更新后的版本。
 
 > 本站是非官方粉丝作品，与米哈游及《星布谷地》官方无关。
@@ -40,7 +40,7 @@
 - **编辑模式**：Ctrl / Cmd + E 或点「编辑」；文字直接改，图片可上传 / 拖拽 / 粘贴
 - **本地保存**：IndexedDB + localStorage 兜底，约 450ms 防抖自动保存
 - **备份迁移**：导出 JSON（含图片 base64）/ 导入覆盖 / 一键恢复默认
-- **同步到仓库**：把当前整页内容发布到 `data/site.json`，触发 Pages 自动部署
+- **同步到仓库**：登录 GitHub 后把当前整页内容发布到 `data/site.json`，触发 Pages 自动部署（也支持手动填 Token）
 
 ### 攻略站（guide.html）
 
@@ -53,7 +53,7 @@
 - **图片上传**：每篇攻略可单独上传封面图和多张配图，配图可写图注、可删除；图片自动压缩后存在浏览器本地
 - **新增与删除**：列表页可「新增一篇攻略」；进入编辑后可「删除这篇」（会先确认）
 - **重置**：工具栏「重置」可恢复默认攻略（会先确认）
-- **发布到仓库**：把全部攻略与图片发布到 `data/guides.json`，GitHub Pages 自动重新部署；首页搜索会读取发布后的攻略
+- **发布到仓库**：登录 GitHub 后把全部攻略与图片发布到 `data/guides.json`，GitHub Pages 自动重新部署；首页搜索会读取发布后的攻略
 - **深链接**：每篇攻略都有独立链接（如 `guide.html#g-fishing`），可直接分享
 - **旧草稿兼容**：本地还留着旧版攻略时，打开新版会自动补齐新增的专题攻略（不覆盖你自己改过的内容）
 
@@ -87,6 +87,8 @@ guide.html                         攻略列表 + 单篇详情 + 工具栏/同�
 styles.css                         设计令牌 + 组件样式 + 攻略/搜索/编辑样式
 app.js                             小站状态、IndexedDB、编辑、渲染、搜索、发布
 guide.js                           攻略列表/详情路由 + 单篇编辑（文字/图片）+ 备份 + 发布
+auth.js                            GitHub 账号登录（Device Flow）+ 同步面板登录状态
+oauth-relay/ GitHub 登录中继（Cloudflare Worker，代理 OAuth 接口绕开浏览器 CORS）
 search.js                          全站共用的搜索/高亮工具
 starfield.js                       攻略页星空画布（首页有自身实现）
 data/guides.js                     攻略默认数据（首次打开/重置时使用）
@@ -109,6 +111,7 @@ robots.txt
   ├─ 小站：IndexedDB「wink-station」/ 攻略：IndexedDB「wink-guides」
   ├─ localStorage 文案兜底副本
   ├─ 导出 / 导入：可迁移的 JSON 备份（含图片 base64）
+  ├─ 登录：GitHub Device Flow（经 oauth-relay 中继换取 token，token 只存 localStorage）
   └─ 同步到仓库：PUT /repos/{owner}/{repo}/contents/{data/site.json | data/guides.json}
         └─ GitHub Pages 触发部署 → 所有访客加载发布后的数据文件
 
@@ -118,16 +121,35 @@ robots.txt
 访客第一次打开页面（本地没有草稿）时会自动读取对应数据文件，因此发布后的内容就是站点的“正式数据”。
 发布覆盖顺序：后发布覆盖先发布；多人同时编辑没有自动合并。
 
-## 首次发布到仓库
+## 登录 GitHub 并发布
+
+站点支持两种授权方式：**登录 GitHub 账号**（推荐）或**手动填 Token**（备用）。
+
+### 方式一：登录 GitHub 账号
+
+登录用 GitHub 的 OAuth **Device Flow**：点「登录 GitHub」后，页面显示一个一次性代码，
+在 GitHub 的验证页面输入并授权，回到站点即显示「已登录 @你的名字」，之后发布直接用账号授权，不用再碰 Token。
+
+GitHub 的 OAuth 接口不返回 CORS 头，浏览器不能直接请求，所以需要部署一个很小的中继服务（一次性配置）：
+
+1. 按 [`oauth-relay/README.md`](./oauth-relay/README.md) 创建 OAuth App（勾选 **Enable Device Flow**），拿到 Client ID
+2. 把 `oauth-relay/worker.js` 部署到 Cloudflare Worker，设置 `ALLOWED_ORIGINS`（含线上域名与本地调试地址）
+3. 打开站点 → 工具栏「同步」→「登录 GitHub」→ 首次填写 **Client ID** 与 **中继地址** → 保存
+4. 复制页面上的代码 → 打开 GitHub 验证页面输入并授权 → 回到站点即登录成功
+
+> Token 保存在访问者自己的浏览器 localStorage，只用于直接调用 GitHub API；中继不保存 token。
+> 站点默认申请 `public_repo` 权限；仓库若为私有，把 `auth.js` 里的 scope 改为 `repo`。
+
+### 方式二：手动填 Token（备用）
 
 1. **准备 fine-grained token**：GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens
    - Repository access 只勾选 `petit-planet-wink`
    - Permissions → Contents → **Read and write**
-2. 小站：工具栏「同步」→ 填仓库（默认 `hutao48/petit-planet-wink`）、分支 `main`、路径 `data/site.json`、Token → 发布
-3. 攻略页：工具栏「同步」→ 同样的仓库/Token，路径默认 `data/guides.json` → 发布
+2. 小站：工具栏「同步」→ 展开「使用 Token（备用）」→ 填 Token → 发布
+3. 攻略页：工具栏「同步」→ 同样的仓库与 Token，路径默认 `data/guides.json` → 发布
 4. 每次发布后 GitHub Pages 会自动重新部署（约 1 分钟）；「载入已发布版本」可把仓库版本拉回本地
 
-> 两个页面共用同一个 Token（保存在当前浏览器 localStorage），但各用各的数据文件路径与发布记录。
+> 两个页面共用同一个登录状态（或同一个 Token，保存在当前浏览器 localStorage），但各用各的数据文件路径与发布记录。
 > Token 只用于直接调用 GitHub API，不会写进仓库或导出文件；怀疑泄露时立刻在 GitHub 撤销。
 
 ## 部署到 GitHub Pages
@@ -166,6 +188,7 @@ robots.txt
 - 直接双击 `index.html`（`file://`）时不保证字体与 IndexedDB 行为，请用本地服务器。
 - 搜索是纯前端关键词匹配（不分词、无拼音），适合站内小体量内容。
 - 攻略内容为玩家整理，具体游戏机制请以游戏内与官方公告为准。
+- 「登录 GitHub 上传」依赖一次性的中继服务部署（`oauth-relay/`）；没有配置时仍可用「使用 Token（备用）」发布。
 - 如果你之前打开过旧版本，浏览器里可能保留着旧的攻略草稿；新版会在首次打开时自动补齐新增专题，也可以点工具栏「重置」恢复默认。
 
 ## License

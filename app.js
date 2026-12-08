@@ -1385,8 +1385,34 @@
       repo: (els.syncRepo ? els.syncRepo.value.trim() : '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, ''),
       branch: (els.syncBranch ? els.syncBranch.value.trim() : '') || 'main',
       path: (els.syncPath ? els.syncPath.value.trim() : 'data/site.json').replace(/^\/+/, ''),
-      token: els.syncToken ? els.syncToken.value.trim() : ''
+      token: (els.syncToken ? els.syncToken.value.trim() : '') || (window.WinkAuth ? window.WinkAuth.getToken() : '')
     };
+  }
+
+  function updateSyncAuthPanel() {
+    if (!els.syncDialog) return;
+    const label = document.getElementById('sync-auth-label');
+    const hint = document.getElementById('sync-auth-hint');
+    const dot = document.getElementById('sync-auth-dot');
+    if (!label) return;
+    const auth = window.WinkAuth;
+    const token = auth ? auth.getToken() : '';
+    const user = auth ? auth.getUser() : null;
+    if (token && user && user.login) {
+      label.textContent = '已登录 GitHub：@' + user.login;
+      hint.textContent = '发布时会使用账号授权，不需要手动填 Token。';
+    } else if (token) {
+      label.textContent = '已登录 GitHub';
+      hint.textContent = '发布时会使用账号授权。';
+    } else {
+      label.textContent = '未登录 GitHub';
+      hint.textContent = '登录 GitHub 账号后即可发布，不需要手动填 Token。';
+    }
+    if (dot) dot.classList.toggle('is-online', Boolean(token));
+    const login = els.syncDialog.querySelector('[data-auth-action="login"]');
+    const logout = els.syncDialog.querySelector('[data-auth-action="logout"]');
+    if (login) login.hidden = Boolean(token);
+    if (logout) logout.hidden = !token;
   }
 
   function updateSyncStatus() {
@@ -1419,14 +1445,15 @@
     if (els.syncRepo) els.syncRepo.value = settings.repo;
     if (els.syncBranch) els.syncBranch.value = settings.branch;
     if (els.syncPath) els.syncPath.value = settings.path;
-    if (els.syncToken) els.syncToken.value = settings.token;
+    if (els.syncToken) els.syncToken.value = '';
     syncError('');
     setSyncBusy(false);
     updateSyncStatus();
-    if (!els.syncDialog.open) els.syncDialog.showModal();
-    if (!settings.token) {
-      toast('第一次同步需要填一个 GitHub Token。它只保存在这台浏览器里。', 6200);
+    updateSyncAuthPanel();
+    if (window.WinkAuth) {
+      window.WinkAuth.refreshUser().then(updateSyncAuthPanel).catch(() => {});
     }
+    if (!els.syncDialog.open) els.syncDialog.showModal();
   }
 
   function encodeBase64Utf8(text) {
@@ -1550,8 +1577,18 @@
       return;
     }
     if (!settings.token) {
-      syncError('请先填写 GitHub Token（fine-grained 或 classic 都可以，需要有 Contents 读写权限）。');
-      return;
+      if (window.WinkAuth) {
+        const token = await window.WinkAuth.ensureLogin();
+        if (!token) {
+          syncError('请先登录 GitHub 再发布。');
+          return;
+        }
+        settings.token = token;
+        updateSyncAuthPanel();
+      } else {
+        syncError('请先填写 GitHub Token 或登录 GitHub。');
+        return;
+      }
     }
     saveGithubSettings(settings);
     setSyncBusy(true);
@@ -1905,6 +1942,9 @@
       });
     }
 
+    if (window.WinkAuth) {
+      window.WinkAuth.onChange(updateSyncAuthPanel);
+    }
     if (els.syncDialog) {
       els.syncDialog.addEventListener('click', (event) => {
         if (event.target === els.syncDialog) els.syncDialog.close();
