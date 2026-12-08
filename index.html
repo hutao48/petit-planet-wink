@@ -15,6 +15,8 @@
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
 <link rel="preload" href="assets/fonts/SDK_SC_Web-Regular.ttf" as="font" type="font/ttf" crossorigin />
 <link rel="stylesheet" href="styles.css" />
+<script src="data/guides.js" defer></script>
+<script src="search.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -34,6 +36,9 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="m5 17 5-5 3 3 3-3 3 3"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.4 2.3 6.1 6.7 6.7-4.4.6-6.1 2.3-6.7 6.7-.6-4.4-2.3-6.1-6.7-6.7 4.4-.6 6.1-2.3 6.7-6.7Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 5.9 11.6 3.2 3.2 0 0 0 7 18Z"/><path d="M12 12v6"/><path d="m9.5 14 2.5-2.5 2.5 2.5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="m19 5-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
 </svg>
 
 <canvas id="starfield" aria-hidden="true"></canvas>
@@ -49,7 +54,11 @@
       <li><a href="#gallery" data-nav="gallery">相册</a></li>
       <li><a href="#notes" data-nav="notes">足迹</a></li>
       <li><a href="#facts" data-nav="facts">星讯</a></li>
+      <li><a href="guide.html">攻略</a></li>
     </ul>
+    <button type="button" class="nav-icon-btn" data-action="open-search" aria-label="搜索攻略和本站内容（Ctrl+K）" title="搜索（Ctrl+K）" aria-keyshortcuts="Control+K">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+    </button>
     <button type="button" class="btn btn-outline btn-sm" data-action="toggle-edit" data-edit-toggle aria-pressed="false">
       <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
       <span data-edit-label>编辑</span>
@@ -274,6 +283,8 @@
     <div class="footer-top">
       <p class="footer-brand">WINK <span aria-hidden="true">✦</span> <span>星布谷地种星人的小站</span></p>
       <div class="footer-links">
+        <a class="link-btn" href="guide.html">攻略页</a>
+        <span class="footer-dot" aria-hidden="true">·</span>
         <button type="button" class="link-btn" data-action="help">编辑与数据说明</button>
         <span class="footer-dot" aria-hidden="true">·</span>
         <span class="caption-2" data-field="footer.copyright" data-max="40">© 2026 Wink 站</span>
@@ -299,6 +310,10 @@
   <button type="button" class="tool-btn" data-action="import" title="导入 JSON 备份" aria-label="导入 JSON 备份">
     <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
     <span class="toolbar-label">导入</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="sync" title="同步到 GitHub 仓库" aria-label="同步到 GitHub 仓库">
+    <svg class="icon" aria-hidden="true"><use href="#i-cloud"></use></svg>
+    <span class="toolbar-label">同步</span>
   </button>
   <button type="button" class="tool-btn" data-action="reset" title="恢复默认内容" aria-label="恢复默认内容">
     <svg class="icon" aria-hidden="true"><use href="#i-reset"></use></svg>
@@ -332,6 +347,15 @@
       <p class="body-6">点「导出」会下载一个 JSON 文件，里面有文字和图片。到新浏览器里点「导入」选这个文件，就能恢复整页内容。建议布置完先导出一次。</p>
     </div>
     <div class="help-block">
+      <h3 class="title-3">搜索</h3>
+      <p class="body-6">按 <kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>K</kbd>，或点导航栏的放大镜，可以搜索攻略与本站功能；在攻略页搜索也可以筛选分类。结果可以直接跳到对应区块或打开对应操作。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">同步到仓库</h3>
+      <p class="body-6">在「同步」里填入 GitHub 仓库、分支与 Token，点「发布到仓库」，当前文字和图片会写进仓库的 <code>data/site.json</code>；GitHub Pages 随后会自动重新部署，所有访客看到的就是新版本。Token 只保存在本机浏览器，建议使用仅对本仓库有 Contents 读写权限的 fine-grained token。</p>
+      <p class="body-6">「载入已发布版本」会把仓库里的版本拉回本地，覆盖当前浏览器内容。</p>
+    </div>
+    <div class="help-block">
       <h3 class="title-3">字体与素材</h3>
       <p class="body-6">页面使用《星布谷地》网页字体（汉仪 SDK 字库），仅作个人预览与学习用途；若要公开部署，请先确认字体与图片素材的授权。本站是非官方粉丝页。</p>
     </div>
@@ -351,6 +375,64 @@
   <div class="dialog-foot">
     <button type="button" class="btn btn-ghost btn-sm" value="cancel" data-confirm="cancel">取消</button>
     <button type="button" class="btn btn-primary btn-sm" value="ok" data-confirm="ok">确认</button>
+  </div>
+</dialog>
+
+<dialog class="dialog dialog--search" id="dlg-search" aria-labelledby="search-title">
+  <h2 class="sr-only" id="search-title">站内搜索</h2>
+  <div class="search-dialog-head">
+    <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
+    <input id="search-input" class="search-input" type="search" placeholder="搜索攻略和本站内容…" autocomplete="off" spellcheck="false" aria-label="搜索攻略和本站内容" aria-controls="search-results" />
+    <kbd class="search-kbd" aria-hidden="true">Esc</kbd>
+  </div>
+  <div class="search-body">
+    <div class="search-hint" id="search-hint">
+      <p class="caption-2 search-hint-title">试试这些关键词</p>
+      <div class="chip-row" id="search-suggestions"></div>
+    </div>
+    <div class="search-results" id="search-results" role="listbox" aria-label="搜索结果"></div>
+    <p class="caption-2 search-empty" id="search-empty" hidden>没有找到相关内容，换个关键词试试。</p>
+  </div>
+  <div class="dialog-foot search-foot">
+    <a class="link-btn" href="guide.html">查看全部攻略</a>
+    <span class="caption-2">↑ ↓ 选择 · Enter 打开 · Esc 关闭</span>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="dlg-sync" aria-labelledby="sync-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="sync-title">同步到 GitHub 仓库</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭同步设置">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <div class="sync-status caption-2" id="sync-status" aria-live="polite"></div>
+    <div class="form-grid">
+      <label class="field">
+        <span class="caption-4">仓库（owner/repo）</span>
+        <input id="sync-repo" class="text-input" type="text" value="hutao48/petit-planet-wink" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span class="caption-4">分支</span>
+        <input id="sync-branch" class="text-input" type="text" value="main" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field field--wide">
+        <span class="caption-4">数据文件路径</span>
+        <input id="sync-path" class="text-input" type="text" value="data/site.json" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field field--wide">
+        <span class="caption-4">GitHub Token</span>
+        <input id="sync-token" class="text-input" type="password" placeholder="fine-grained token，需要 Contents: Read and write" autocomplete="off" spellcheck="false" />
+      </label>
+    </div>
+    <p class="caption-2 sync-note">Token 只保存在当前浏览器本地，只用于直接调用 GitHub API。发布后仓库里的数据文件会更新，GitHub Pages 会自动重新部署（约 1 分钟）。</p>
+    <p class="caption-2 sync-note">建议新建一个仅对本仓库开放 <strong>Contents 读写</strong> 权限的 fine-grained token，不要使用账号密码。</p>
+    <p class="sync-error" id="sync-error" role="alert" hidden></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-ghost btn-sm" data-action="sync-pull">载入已发布版本</button>
+    <button type="button" class="btn btn-primary btn-sm" data-action="sync-publish">发布到仓库</button>
   </div>
 </dialog>
 

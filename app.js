@@ -14,6 +14,10 @@
   const STORE_IMAGES = 'images';
   const LS_BACKUP = 'wink:state-backup';
   const LS_TIP = 'wink:tip-shown';
+  const LS_GITHUB = 'wink:github-settings';
+  const LS_GITHUB_TOKEN = 'wink:github-token';
+  const LS_GITHUB_LAST = 'wink:github-last';
+  const PUBLISHED_URL = './data/site.json';
   const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const DEFAULT_DATA = {
@@ -124,7 +128,20 @@
     lightboxImg: document.getElementById('lightbox-img'),
     lightboxCaption: document.getElementById('lightbox-caption'),
     toastRegion: document.getElementById('toast-region'),
-    brand: document.getElementById('brand')
+    brand: document.getElementById('brand'),
+    searchDialog: document.getElementById('dlg-search'),
+    searchInput: document.getElementById('search-input'),
+    searchResults: document.getElementById('search-results'),
+    searchHint: document.getElementById('search-hint'),
+    searchEmpty: document.getElementById('search-empty'),
+    searchSuggestions: document.getElementById('search-suggestions'),
+    syncDialog: document.getElementById('dlg-sync'),
+    syncRepo: document.getElementById('sync-repo'),
+    syncBranch: document.getElementById('sync-branch'),
+    syncPath: document.getElementById('sync-path'),
+    syncToken: document.getElementById('sync-token'),
+    syncStatus: document.getElementById('sync-status'),
+    syncError: document.getElementById('sync-error')
   };
 
   /* ---------- 运行时状态 ---------- */
@@ -138,6 +155,10 @@
   let lightboxIndex = 0;
   let hadSavedData = false;
   let tipShown = false;
+  let searchResultsCache = [];
+  let searchActiveIndex = -1;
+  let searchTimer = 0;
+  let syncBusy = false;
 
   /* ---------- IndexedDB ---------- */
   const storage = {
@@ -964,43 +985,7 @@
     });
     if (!confirmed) return;
 
-    for (let i = 0; i < images.size; i += 1) {
-      URL.revokeObjectURL(Array.from(images.values())[i].url);
-    }
-    images.clear();
-    if (storage.ok) {
-      try { await storage.clear(STORE_IMAGES); } catch (err) { /* ignore */ }
-      try { await storage.del(STORE_STATE, 'site'); } catch (err) { /* ignore */ }
-    }
-
-    const imageEntries = Object.entries(payload.images || {});
-    for (let i = 0; i < imageEntries.length; i += 1) {
-      const id = imageEntries[i][0];
-      const source = imageEntries[i][1];
-      if (!source || typeof source.dataUrl !== 'string') continue;
-      try {
-        const blob = dataUrlToBlob(source.dataUrl);
-        const record = {
-          id: id,
-          blob: blob,
-          mime: source.mime || blob.type,
-          width: source.width || 0,
-          height: source.height || 0,
-          name: source.name || 'image',
-          createdAt: Date.now()
-        };
-        if (storage.ok) await storage.put(STORE_IMAGES, id, record);
-        registerImage(record);
-      } catch (err) {
-        console.warn('[wink] import image failed', id, err);
-      }
-    }
-
-    setEditing(false);
-    state.data = deepMerge(clone(DEFAULT_DATA), payload.state);
-    dirty = true;
-    applyState();
-    await saveNow();
+    await replaceWithPayload(payload);
     toast('备份已导入，整页内容已经恢复');
   }
 
@@ -1063,6 +1048,18 @@
       case 'help':
         if (els.helpDialog && !els.helpDialog.open) els.helpDialog.showModal();
         break;
+      case 'open-search':
+        openSearch();
+        break;
+      case 'sync':
+        openSyncDialog();
+        break;
+      case 'sync-publish':
+        publishToRepo();
+        break;
+      case 'sync-pull':
+        pullPublished();
+        break;
       case 'add-note':
         addNote();
         break;
@@ -1089,6 +1086,552 @@
         break;
       default:
         break;
+    }
+  }
+
+  /* ---------- 站内搜索 ---------- */
+  const PAGE_SEARCH_ENTRIES = [
+    {
+      id: 'page-home', kind: '本页', category: '首页',
+      title: '首页主视觉', summary: '站点小标签、主标题、介绍、按钮文字与主视觉图片',
+      tags: ['首页', '标题', '主视觉'], text: '种一颗露卡种子，把日子长成一颗星球 Wink 站 星布谷地',
+      target: { type: 'anchor', href: '#top' }
+    },
+    {
+      id: 'page-planet', kind: '本页', category: '星球名片',
+      title: '我的星球 · 星球名片', summary: '头像、昵称、星球名、简介、标签、今日天气与心情',
+      tags: ['名片', '头像', '昵称', '标签'], text: '在星布谷地，今天也慢慢来。浇水、钓鱼、和友邻打个招呼。',
+      target: { type: 'anchor', href: '#planet' }
+    },
+    {
+      id: 'page-gallery', kind: '本页', category: '星球相册',
+      title: '星球相册', summary: '上传星球风景、家装截图或合影，支持图注与大图预览',
+      tags: ['相册', '照片', '上传', '图片'], text: '上传第一张照片 灯箱 图注 删除照片',
+      target: { type: 'anchor', href: '#gallery' }
+    },
+    {
+      id: 'page-notes', kind: '本页', category: '今日足迹',
+      title: '今日足迹', summary: '记下今天的播种、钓鱼与遇见，可增删卡片',
+      tags: ['足迹', '日常', '记录'], text: '开服第一天 今日待办 随手记',
+      target: { type: 'anchor', href: '#notes' }
+    },
+    {
+      id: 'page-facts', kind: '本页', category: '星海小抄',
+      title: '星海小抄', summary: '公测时间、平台、玩法与付费方式的公开信息',
+      tags: ['星讯', '公测', '平台'], text: '2026 年 12 月 4 日 公测 PC iOS Android 三端互通 Switch 2',
+      target: { type: 'anchor', href: '#facts' }
+    },
+    {
+      id: 'page-cta', kind: '本页', category: '留一页给自己',
+      title: '留一页给自己', summary: '结尾的行动按钮与导出入口',
+      tags: ['结尾', '按钮', '导出'], text: '布置我的星球小站 导出一份备份',
+      target: { type: 'anchor', href: '#join' }
+    },
+    {
+      id: 'action-edit', kind: '操作', category: '编辑',
+      title: '进入编辑模式', summary: '直接改文字、换图片、上传相册（Ctrl / Cmd + E）',
+      tags: ['编辑', '文字', '图片', '上传'], text: '编辑模式 更换主视觉 换头像 图片压缩 自动保存',
+      target: { type: 'action', name: 'edit' }
+    },
+    {
+      id: 'action-export', kind: '操作', category: '数据',
+      title: '导出备份', summary: '下载包含文字与图片的 JSON 备份',
+      tags: ['导出', '备份', 'json'], text: '备份 迁移 换设备 换浏览器',
+      target: { type: 'action', name: 'export' }
+    },
+    {
+      id: 'action-import', kind: '操作', category: '数据',
+      title: '导入备份', summary: '用 JSON 备份覆盖当前内容',
+      tags: ['导入', '恢复', 'json'], text: '导入备份 覆盖 迁移',
+      target: { type: 'action', name: 'import' }
+    },
+    {
+      id: 'action-sync', kind: '操作', category: '同步',
+      title: '同步到 GitHub 仓库', summary: '把当前内容发布到仓库，或载入已发布版本',
+      tags: ['同步', '发布', 'github', '仓库', 'token'], text: 'GitHub API 发布 data/site.json Pages 自动部署',
+      target: { type: 'action', name: 'sync' }
+    },
+    {
+      id: 'action-help', kind: '操作', category: '帮助',
+      title: '编辑与数据说明', summary: '编辑方式、数据保存在哪、字体与授权说明',
+      tags: ['帮助', '说明', '隐私', '字体'], text: '数据保存在浏览器 IndexedDB 字体授权 非官方',
+      target: { type: 'action', name: 'help' }
+    },
+    {
+      id: 'action-reset', kind: '操作', category: '数据',
+      title: '恢复默认内容', summary: '清空本地修改，恢复初始示例',
+      tags: ['重置', '恢复默认'], text: '重置 清空 恢复默认',
+      target: { type: 'action', name: 'reset' }
+    }
+  ];
+
+  function buildSearchIndex() {
+    const items = PAGE_SEARCH_ENTRIES.slice();
+    const guides = Array.isArray(window.WINK_GUIDES) ? window.WINK_GUIDES : [];
+    guides.forEach((article) => {
+      const text = (article.blocks || []).map((entry) => (
+        entry.type === 'ul' ? (entry.items || []).join(' ') : (entry.text || '')
+      )).join(' ');
+      items.push({
+        id: 'guide-' + article.id,
+        kind: '攻略',
+        category: article.category,
+        title: article.title,
+        summary: article.summary,
+        tags: article.tags || [],
+        text: text,
+        target: { type: 'guide', href: 'guide.html#g-' + article.id }
+      });
+    });
+    return items;
+  }
+
+  function fillSearchSuggestions() {
+    if (!els.searchSuggestions || els.searchSuggestions.childElementCount) return;
+    ['露卡树', '钓鱼', '装修', '友邻', 'Switch 2', '编辑', '同步', '星球'].forEach((word) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = word;
+      chip.addEventListener('click', () => {
+        if (els.searchInput) {
+          els.searchInput.value = word;
+          els.searchInput.focus();
+        }
+        renderSearchResults(word);
+      });
+      els.searchSuggestions.appendChild(chip);
+    });
+  }
+
+  function openSearch() {
+    if (!els.searchDialog) return;
+    if (!els.searchDialog.open) els.searchDialog.showModal();
+    if (els.searchInput) {
+      els.searchInput.value = '';
+      els.searchInput.focus();
+    }
+    renderSearchResults('');
+  }
+
+  function closeSearch() {
+    if (els.searchDialog && els.searchDialog.open) els.searchDialog.close();
+  }
+
+  function setSearchActive(index) {
+    if (!els.searchResults) return;
+    const nodes = Array.from(els.searchResults.children);
+    if (!nodes.length) return;
+    searchActiveIndex = Math.max(0, Math.min(index, nodes.length - 1));
+    nodes.forEach((node, i) => {
+      node.classList.toggle('is-active', i === searchActiveIndex);
+      node.setAttribute('aria-selected', String(i === searchActiveIndex));
+    });
+    if (nodes[searchActiveIndex] && nodes[searchActiveIndex].scrollIntoView) {
+      nodes[searchActiveIndex].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function renderSearchResults(query) {
+    if (!els.searchResults) return;
+    const q = String(query || '').trim();
+    const hint = els.searchHint;
+    const empty = els.searchEmpty;
+    searchResultsCache = [];
+    searchActiveIndex = -1;
+    els.searchResults.textContent = '';
+    if (!q) {
+      if (hint) hint.hidden = false;
+      if (empty) empty.hidden = true;
+      fillSearchSuggestions();
+      return;
+    }
+    if (hint) hint.hidden = true;
+    if (!window.WinkSearch) {
+      if (empty) empty.hidden = false;
+      return;
+    }
+    const found = window.WinkSearch.search(buildSearchIndex(), q).slice(0, 10);
+    searchResultsCache = found.map((entry) => entry.item);
+    if (!found.length) {
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    found.forEach((entry, index) => {
+      const item = entry.item;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-result';
+      button.dataset.searchIndex = String(index);
+      button.setAttribute('role', 'option');
+
+      const kind = document.createElement('span');
+      kind.className = 'search-result-kind caption-3';
+      kind.textContent = item.kind;
+
+      const body = document.createElement('span');
+      body.className = 'search-result-body';
+      const title = document.createElement('span');
+      title.className = 'search-result-title title-3';
+      title.innerHTML = window.WinkSearch.highlight(item.title, q);
+      const desc = document.createElement('span');
+      desc.className = 'search-result-desc caption-2';
+      const source = item.summary && item.summary.length ? item.summary : item.text;
+      desc.innerHTML = window.WinkSearch.highlight(window.WinkSearch.snippet(source, q, 66), q);
+      body.appendChild(title);
+      body.appendChild(desc);
+
+      const meta = document.createElement('span');
+      meta.className = 'search-result-meta caption-3';
+      meta.textContent = item.category || '';
+
+      button.appendChild(kind);
+      button.appendChild(body);
+      button.appendChild(meta);
+      button.addEventListener('click', () => activateSearchResult(index));
+      els.searchResults.appendChild(button);
+    });
+    setSearchActive(0);
+  }
+
+  function activateSearchResult(index) {
+    const item = searchResultsCache[index];
+    if (!item) return;
+    closeSearch();
+    const target = item.target || {};
+    if (target.type === 'guide') {
+      window.location.href = target.href;
+      return;
+    }
+    if (target.type === 'anchor') {
+      const section = document.querySelector(target.href);
+      if (!section) return;
+      section.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth', block: 'start' });
+      section.classList.add('is-flash');
+      window.setTimeout(() => section.classList.remove('is-flash'), 1700);
+      return;
+    }
+    if (target.type === 'action') runSearchAction(target.name);
+  }
+
+  function runSearchAction(name) {
+    if (name === 'edit') {
+      setEditing(true);
+      toast('已进入编辑模式，点文字就能改。');
+    } else if (name === 'export') {
+      exportBackup();
+    } else if (name === 'import') {
+      if (els.importPicker) { els.importPicker.value = ''; els.importPicker.click(); }
+    } else if (name === 'sync') {
+      openSyncDialog();
+    } else if (name === 'help') {
+      if (els.helpDialog && !els.helpDialog.open) els.helpDialog.showModal();
+    } else if (name === 'reset') {
+      resetSite();
+    }
+  }
+
+  /* ---------- 同步到 GitHub 仓库 ---------- */
+  function loadGithubSettings() {
+    const settings = { repo: 'hutao48/petit-planet-wink', branch: 'main', path: 'data/site.json', token: '' };
+    try {
+      const raw = localStorage.getItem(LS_GITHUB);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === 'object') {
+          if (saved.repo) settings.repo = String(saved.repo);
+          if (saved.branch) settings.branch = String(saved.branch);
+          if (saved.path) settings.path = String(saved.path);
+        }
+      }
+    } catch (err) { /* ignore */ }
+    try {
+      const token = localStorage.getItem(LS_GITHUB_TOKEN);
+      if (token) settings.token = token;
+    } catch (err) { /* ignore */ }
+    return settings;
+  }
+
+  function saveGithubSettings(settings) {
+    try {
+      localStorage.setItem(LS_GITHUB, JSON.stringify({ repo: settings.repo, branch: settings.branch, path: settings.path }));
+      if (settings.token) localStorage.setItem(LS_GITHUB_TOKEN, settings.token);
+    } catch (err) { /* ignore */ }
+  }
+
+  function syncError(message) {
+    if (!els.syncError) return;
+    els.syncError.textContent = message || '';
+    els.syncError.hidden = !message;
+  }
+
+  function setSyncBusy(value) {
+    syncBusy = Boolean(value);
+    [els.syncRepo, els.syncBranch, els.syncPath, els.syncToken].forEach((field) => {
+      if (field) field.disabled = syncBusy;
+    });
+    if (els.syncDialog) {
+      Array.from(els.syncDialog.querySelectorAll('[data-action="sync-publish"], [data-action="sync-pull"]')).forEach((button) => {
+        button.disabled = syncBusy;
+      });
+      const publishButton = els.syncDialog.querySelector('[data-action="sync-publish"]');
+      if (publishButton) publishButton.textContent = syncBusy ? '处理中…' : '发布到仓库';
+    }
+  }
+
+  function readSyncForm() {
+    return {
+      repo: (els.syncRepo ? els.syncRepo.value.trim() : '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, ''),
+      branch: (els.syncBranch ? els.syncBranch.value.trim() : '') || 'main',
+      path: (els.syncPath ? els.syncPath.value.trim() : 'data/site.json').replace(/^\/+/, ''),
+      token: els.syncToken ? els.syncToken.value.trim() : ''
+    };
+  }
+
+  function updateSyncStatus() {
+    if (!els.syncStatus) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LS_GITHUB_LAST) || 'null'); } catch (err) { last = null; }
+    els.syncStatus.textContent = '';
+    const line = document.createElement('p');
+    line.className = 'body-6';
+    if (last && last.doneAt) {
+      line.textContent = '上次发布：' + new Date(last.doneAt).toLocaleString('zh-CN') + (last.sha ? ' · 提交 ' + String(last.sha).slice(0, 7) : '');
+    } else {
+      line.textContent = '还没有从这个浏览器发布过。首次发布会创建数据文件。';
+    }
+    els.syncStatus.appendChild(line);
+    const settings = loadGithubSettings();
+    const repoPath = settings.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    const link = document.createElement('a');
+    link.className = 'link-btn';
+    link.href = 'https://github.com/' + settings.repo + '/blob/' + encodeURIComponent(settings.branch) + '/' + repoPath;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '在 GitHub 查看数据文件';
+    els.syncStatus.appendChild(link);
+  }
+
+  function openSyncDialog() {
+    if (!els.syncDialog) return;
+    const settings = loadGithubSettings();
+    if (els.syncRepo) els.syncRepo.value = settings.repo;
+    if (els.syncBranch) els.syncBranch.value = settings.branch;
+    if (els.syncPath) els.syncPath.value = settings.path;
+    if (els.syncToken) els.syncToken.value = settings.token;
+    syncError('');
+    setSyncBusy(false);
+    updateSyncStatus();
+    if (!els.syncDialog.open) els.syncDialog.showModal();
+    if (!settings.token) {
+      toast('第一次同步需要填一个 GitHub Token。它只保存在这台浏览器里。', 6200);
+    }
+  }
+
+  function encodeBase64Utf8(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  async function buildPayload() {
+    const payload = { app: APP_SIGNATURE, version: APP_VERSION, state: state.data, images: {} };
+    const entries = Array.from(images.entries());
+    for (let i = 0; i < entries.length; i += 1) {
+      const id = entries[i][0];
+      const record = entries[i][1];
+      payload.images[id] = {
+        mime: record.mime,
+        width: record.width,
+        height: record.height,
+        name: record.name,
+        dataUrl: await blobToDataUrl(record.blob)
+      };
+    }
+    return payload;
+  }
+
+  async function replaceWithPayload(payload) {
+    Array.from(images.values()).forEach((record) => URL.revokeObjectURL(record.url));
+    images.clear();
+    if (storage.ok) {
+      try { await storage.clear(STORE_IMAGES); } catch (err) { /* ignore */ }
+      try { await storage.del(STORE_STATE, 'site'); } catch (err) { /* ignore */ }
+    }
+    const imageEntries = Object.entries(payload.images || {});
+    for (let i = 0; i < imageEntries.length; i += 1) {
+      const id = imageEntries[i][0];
+      const source = imageEntries[i][1];
+      if (!source || typeof source.dataUrl !== 'string') continue;
+      try {
+        const blob = dataUrlToBlob(source.dataUrl);
+        const record = {
+          id: id,
+          blob: blob,
+          mime: source.mime || blob.type,
+          width: source.width || 0,
+          height: source.height || 0,
+          name: source.name || 'image',
+          createdAt: Date.now()
+        };
+        if (storage.ok) await storage.put(STORE_IMAGES, id, record);
+        registerImage(record);
+      } catch (err) {
+        console.warn('[wink] restore image failed', id, err);
+      }
+    }
+    setEditing(false);
+    state.data = deepMerge(clone(DEFAULT_DATA), payload.state && typeof payload.state === 'object' ? payload.state : {});
+    dirty = true;
+    applyState();
+    await saveNow();
+  }
+
+  async function fetchPublishedPayload() {
+    try {
+      const response = await fetch(PUBLISHED_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) return null;
+      const payload = await response.json();
+      if (!payload || payload.app !== APP_SIGNATURE || !payload.state || typeof payload.state !== 'object') return null;
+      return payload;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function hydratePublishedPayload(payload) {
+    const imageEntries = Object.entries(payload.images || {});
+    for (let i = 0; i < imageEntries.length; i += 1) {
+      const id = imageEntries[i][0];
+      const source = imageEntries[i][1];
+      if (!source || typeof source.dataUrl !== 'string') continue;
+      try {
+        const blob = dataUrlToBlob(source.dataUrl);
+        const record = {
+          id: id,
+          blob: blob,
+          mime: source.mime || blob.type,
+          width: source.width || 0,
+          height: source.height || 0,
+          name: source.name || 'image',
+          createdAt: Date.now()
+        };
+        if (storage.ok) await storage.put(STORE_IMAGES, id, record);
+        registerImage(record);
+      } catch (err) {
+        console.warn('[wink] published image failed', id, err);
+      }
+    }
+    state.data = deepMerge(clone(DEFAULT_DATA), payload.state && typeof payload.state === 'object' ? payload.state : {});
+  }
+
+  async function publishToRepo() {
+    if (syncBusy) return;
+    const settings = readSyncForm();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(settings.repo)) {
+      syncError('仓库格式应形如 owner/repo，例如 hutao48/petit-planet-wink。');
+      return;
+    }
+    if (!settings.token) {
+      syncError('请先填写 GitHub Token（fine-grained 或 classic 都可以，需要有 Contents 读写权限）。');
+      return;
+    }
+    saveGithubSettings(settings);
+    setSyncBusy(true);
+    syncError('');
+    try {
+      const payload = await buildPayload();
+      payload.publishedAt = new Date().toISOString();
+      const json = JSON.stringify(payload);
+      if (json.length > 12 * 1024 * 1024) throw new Error('内容超过 12MB，先删掉一些图片再发布。');
+      const encodedPath = settings.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const apiBase = 'https://api.github.com/repos/' + settings.repo + '/contents/' + encodedPath;
+      const headers = {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + settings.token,
+        'X-GitHub-Api-Version': '2022-11-28'
+      };
+      let sha = null;
+      let current;
+      try {
+        current = await fetch(apiBase + '?ref=' + encodeURIComponent(settings.branch), { headers: headers, cache: 'no-store' });
+      } catch (err) {
+        throw new Error('无法连接 GitHub API，请检查网络或代理设置。');
+      }
+      if (current.status === 200) {
+        const info = await current.json();
+        sha = info.sha || null;
+      } else if (current.status === 401 || current.status === 403) {
+        throw new Error('Token 无效，或没有该仓库的 Contents 读写权限（HTTP ' + current.status + '）。');
+      } else if (current.status === 404) {
+        sha = null;
+      } else if (current.status >= 500) {
+        throw new Error('GitHub 暂时不可用（HTTP ' + current.status + '），稍后再试。');
+      }
+      const body = {
+        message: 'chore(data): 更新 Wink 站内容 · ' + new Date().toISOString().slice(0, 16).replace('T', ' '),
+        content: encodeBase64Utf8(json),
+        branch: settings.branch
+      };
+      if (sha) body.sha = sha;
+      const put = await fetch(apiBase, {
+        method: 'PUT',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+        body: JSON.stringify(body)
+      });
+      let result = {};
+      try { result = await put.json(); } catch (err) { result = {}; }
+      if (!put.ok) {
+        const detail = result && result.message ? '：' + result.message : '';
+        throw new Error('发布失败（HTTP ' + put.status + '）' + detail);
+      }
+      const commitSha = result.commit && result.commit.sha ? result.commit.sha : '';
+      try {
+        localStorage.setItem(LS_GITHUB_LAST, JSON.stringify({
+          doneAt: Date.now(),
+          sha: commitSha,
+          repo: settings.repo,
+          branch: settings.branch,
+          path: settings.path
+        }));
+      } catch (err) { /* ignore */ }
+      updateSyncStatus();
+      toast('已发布到仓库。GitHub Pages 大约 1 分钟后自动更新。', 6200);
+    } catch (err) {
+      console.warn('[wink] publish failed', err);
+      syncError(err && err.message ? err.message : '发布失败，请稍后重试。');
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function pullPublished() {
+    if (syncBusy) return;
+    const confirmed = await confirmDialog({
+      title: '载入已发布版本',
+      text: '会用仓库里的 data/site.json 覆盖当前浏览器里的全部文字和图片，确定继续吗？',
+      okText: '载入并覆盖',
+      cancelText: '取消'
+    });
+    if (!confirmed) return;
+    setSyncBusy(true);
+    syncError('');
+    try {
+      const payload = await fetchPublishedPayload();
+      if (!payload) throw new Error('没有找到可用的发布版本（data/site.json）。先在「发布到仓库」里发布一次吧。');
+      await replaceWithPayload(payload);
+      updateSyncStatus();
+      toast('已载入仓库里的发布版本。');
+    } catch (err) {
+      console.warn('[wink] pull failed', err);
+      syncError(err && err.message ? err.message : '载入失败，请稍后重试。');
+    } finally {
+      setSyncBusy(false);
     }
   }
 
@@ -1165,6 +1708,11 @@
     const target = event.target instanceof Element ? event.target : null;
     const editable = target ? target.closest('[contenteditable="true"]') : null;
 
+    if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k') {
+      event.preventDefault();
+      openSearch();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'e') {
       event.preventDefault();
       setEditing(!editing);
@@ -1317,6 +1865,41 @@
       els.lightbox.addEventListener('keydown', (event) => {
         if (event.key === 'ArrowLeft') { event.preventDefault(); moveLightbox(-1); }
         if (event.key === 'ArrowRight') { event.preventDefault(); moveLightbox(1); }
+      });
+    }
+
+    if (els.searchDialog) {
+      els.searchDialog.addEventListener('click', (event) => {
+        if (event.target === els.searchDialog) closeSearch();
+      });
+    }
+    if (els.searchInput) {
+      els.searchInput.addEventListener('input', () => {
+        window.clearTimeout(searchTimer);
+        const value = els.searchInput.value;
+        searchTimer = window.setTimeout(() => renderSearchResults(value), 120);
+      });
+      els.searchInput.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setSearchActive(searchActiveIndex + 1);
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setSearchActive(searchActiveIndex - 1);
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          if (searchResultsCache.length) activateSearchResult(Math.max(0, searchActiveIndex));
+        }
+      });
+    }
+
+    if (els.syncDialog) {
+      els.syncDialog.addEventListener('click', (event) => {
+        if (event.target === els.syncDialog) els.syncDialog.close();
+      });
+      [els.syncRepo, els.syncBranch, els.syncPath, els.syncToken].forEach((field) => {
+        if (!field) return;
+        field.addEventListener('change', () => saveGithubSettings(readSyncForm()));
       });
     }
 
@@ -1533,7 +2116,17 @@
       console.warn('[wink] load state failed', err);
     }
     if (saved && typeof saved === 'object') hadSavedData = true;
-    state.data = deepMerge(clone(DEFAULT_DATA), saved && typeof saved === 'object' ? saved : {});
+    if (!saved) {
+      const published = await fetchPublishedPayload();
+      if (published) {
+        try {
+          await hydratePublishedPayload(published);
+        } catch (err) {
+          console.warn('[wink] load published failed', err);
+        }
+      }
+    }
+    if (!state.data) state.data = deepMerge(clone(DEFAULT_DATA), saved && typeof saved === 'object' ? saved : {});
 
     try {
       applyState();
