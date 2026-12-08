@@ -1488,3 +1488,31 @@ body.is-editing .guide-item-del { display: inline-flex; align-items: center; jus
 @media (max-width: 480px) {
   .guide-card-body { padding: var(--space-200); }
 }
+
+/* ---------- PC 自定义鼠标指针（触屏 / 移动端不启用） ---------- */
+@media (hover: hover) and (pointer: fine) {
+  body,
+  body * {
+    cursor: url("assets/img/cursor.png") 2 2, auto !important;
+  }
+  body a,
+  body button,
+  body summary,
+  body label,
+  body select,
+  body [role="button"] {
+    cursor: url("assets/img/cursor.png") 2 2, pointer !important;
+  }
+  body input,
+  body textarea,
+  body [contenteditable="true"] {
+    cursor: text !important;
+  }
+  body input[type="checkbox"],
+  body input[type="radio"],
+  body input[type="range"],
+  body input[type="file"],
+  body input[type="color"] {
+    cursor: url("assets/img/cursor.png") 2 2, pointer !important;
+  }
+}

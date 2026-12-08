@@ -95,6 +95,7 @@ data/site.json                     已发布的小站数据（发布时由客户
 assets/fonts/SDK_SC_Web-Regular.ttf  星布谷地网页字体（中文）
 assets/img/favicon.svg             favicon
 assets/img/og.png                  社交分享图 1200×630
+assets/img/cursor.png              PC 端自定义鼠标指针 32×32
 docs/screenshots/                  预览截图
 .github/workflows/pages.yml        GitHub Pages 自动部署
 .nojekyll                          GitHub Pages 关闭 Jekyll

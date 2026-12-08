@@ -29,6 +29,11 @@
     font-size: 16px; font-weight: 600; text-decoration: none;
   }
   a:hover { background: #F1C983; }
+  /* PC 自定义鼠标指针（触屏 / 移动端不启用） */
+  @media (hover: hover) and (pointer: fine) {
+    body, body * { cursor: url("./assets/img/cursor.png") 2 2, auto; }
+    body a, body button { cursor: url("./assets/img/cursor.png") 2 2, pointer; }
+  }
 </style>
 </head>
 <body>
