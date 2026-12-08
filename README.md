@@ -130,11 +130,17 @@ robots.txt
 登录用 GitHub 的 OAuth **Device Flow**：点「登录 GitHub」后，页面显示一个一次性代码，
 在 GitHub 的验证页面输入并授权，回到站点即显示「已登录 @你的名字」，之后发布直接用账号授权，不用再碰 Token。
 
-GitHub 的 OAuth 接口不返回 CORS 头，浏览器不能直接请求，所以需要部署一个很小的中继服务（一次性配置）：
+站点已经内置了一套可用的中继配置（`auth.js` 里的 `DEFAULTS`），访客**不需要任何配置**：
+
+- OAuth App：**Wink 站同步**，Client ID `Ov23liSaT04y8x1ScaCj`，已启用 Device Flow
+- 中继：Cloudflare Worker `wink-oauth-relay`，地址 `https://wink-relay.takanashiseiu.fun`
+- 中继代码在 [`oauth-relay/worker.js`](./oauth-relay/worker.js)，部署与重新配置步骤见 [`oauth-relay/README.md`](./oauth-relay/README.md)
+
+如果想换成自己的 OAuth App / 中继，按下面的步骤重新部署，并在「登录 GitHub」弹窗的「登录配置」里填新的 Client ID 与中继地址即可：
 
 1. 按 [`oauth-relay/README.md`](./oauth-relay/README.md) 创建 OAuth App（勾选 **Enable Device Flow**），拿到 Client ID
 2. 把 `oauth-relay/worker.js` 部署到 Cloudflare Worker，设置 `ALLOWED_ORIGINS`（含线上域名与本地调试地址）
-3. 打开站点 → 工具栏「同步」→「登录 GitHub」→ 首次填写 **Client ID** 与 **中继地址** → 保存
+3. 打开站点 → 工具栏「同步」→「登录 GitHub」→ 填写 **Client ID** 与 **中继地址** → 保存
 4. 复制页面上的代码 → 打开 GitHub 验证页面输入并授权 → 回到站点即登录成功
 
 > Token 保存在访问者自己的浏览器 localStorage，只用于直接调用 GitHub API；中继不保存 token。

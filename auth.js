@@ -9,7 +9,7 @@
   var LS_CONFIG = 'wink:oauth-config';
   var LS_TOKEN = 'wink:github-token';
   var LS_USER = 'wink:github-user';
-  var DEFAULTS = { clientId: '', relayUrl: '', scope: 'public_repo' };
+  var DEFAULTS = { clientId: 'Ov23liSaT04y8x1ScaCj', relayUrl: 'https://wink-relay.takanashiseiu.fun', scope: 'public_repo' };
   var activeDialog = null;
   var pollToken = 0;
   var loginPending = null;
