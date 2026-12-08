@@ -30,7 +30,7 @@ export default {
       : (configured.includes(origin) ? origin : '');
     const cors = {
       'Access-Control-Allow-Origin': allowOrigin || 'null',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Accept',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin'
@@ -41,6 +41,19 @@ export default {
     }
     if (request.method === 'GET' && url.pathname === '/') {
       return json({ ok: true, service: 'wink-oauth-relay' }, 200, cors);
+    }
+    if (request.method === 'GET' && url.pathname === '/presence') {
+      return listPresence(env, cors);
+    }
+    if (request.method === 'POST' && url.pathname === '/presence/heartbeat') {
+      let body = {};
+      try { body = await request.json(); } catch (err) { body = {}; }
+      return heartbeatPresence(env, body, cors);
+    }
+    if (request.method === 'POST' && url.pathname === '/presence/leave') {
+      let body = {};
+      try { body = await request.json(); } catch (err) { body = {}; }
+      return leavePresence(env, body, cors);
     }
     if (request.method !== 'POST') {
       return json({ error: 'method_not_allowed' }, 405, cors);
@@ -118,4 +131,79 @@ function json(payload, status, cors) {
     status,
     headers: Object.assign({}, cors, { 'Content-Type': 'application/json; charset=utf-8' })
   });
+}
+
+
+/* ---------- 在线编辑状态（D1） ---------- */
+const PRESENCE_TTL = 60 * 1000;
+const PRESENCE_KEEP = 180 * 1000;
+
+async function ensurePresenceTable(db) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS presence (k TEXT PRIMARY KEY, login TEXT, name TEXT, guide_id TEXT, title TEXT, action TEXT, ts INTEGER)').run();
+}
+
+function cleanEditor(row) {
+  return {
+    key: row.k,
+    login: row.login || '',
+    name: row.name || '',
+    guideId: row.guide_id || '',
+    title: row.title || '',
+    action: row.action || '编辑',
+    ts: row.ts
+  };
+}
+
+async function activeEditors(db) {
+  const now = Date.now();
+  await db.prepare('DELETE FROM presence WHERE ts < ?').bind(now - PRESENCE_KEEP).run();
+  const result = await db.prepare('SELECT * FROM presence WHERE ts > ? ORDER BY ts DESC LIMIT 20').bind(now - PRESENCE_TTL).all();
+  return (result.results || []).map(cleanEditor);
+}
+
+async function listPresence(env, cors) {
+  const db = env && env.PRESENCE_DB;
+  if (!db) return json({ ok: false, editors: [], error: 'presence_unavailable' }, 200, cors);
+  try {
+    await ensurePresenceTable(db);
+    return json({ ok: true, editors: await activeEditors(db) }, 200, cors);
+  } catch (err) {
+    return json({ ok: false, editors: [], error: String(err && err.message || err) }, 200, cors);
+  }
+}
+
+async function heartbeatPresence(env, body, cors) {
+  const db = env && env.PRESENCE_DB;
+  if (!db) return json({ ok: false, editors: [], error: 'presence_unavailable' }, 200, cors);
+  const key = String(body.key || '').slice(0, 120);
+  const login = String(body.login || '').slice(0, 80);
+  const name = String(body.name || '').slice(0, 80);
+  const guideId = String(body.guideId || '').slice(0, 120);
+  const title = String(body.title || '').slice(0, 160);
+  const action = String(body.action || '编辑').slice(0, 20);
+  if (!key) return json({ ok: false, error: 'missing_key' }, 400, cors);
+  try {
+    await ensurePresenceTable(db);
+    const now = Date.now();
+    await db.prepare('INSERT INTO presence (k, login, name, guide_id, title, action, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET login=excluded.login, name=excluded.name, guide_id=excluded.guide_id, title=excluded.title, action=excluded.action, ts=excluded.ts').bind(key, login, name, guideId, title, action, now).run();
+    return json({ ok: true, editors: await activeEditors(db) }, 200, cors);
+  } catch (err) {
+    return json({ ok: false, editors: [], error: String(err && err.message || err) }, 200, cors);
+  }
+}
+
+async function leavePresence(env, body, cors) {
+  const db = env && env.PRESENCE_DB;
+  if (!db) return json({ ok: false, error: 'presence_unavailable' }, 200, cors);
+  const key = String(body.key || '').slice(0, 120);
+  const login = String(body.login || '').slice(0, 80);
+  if (!key) return json({ ok: false, error: 'missing_key' }, 400, cors);
+  try {
+    await ensurePresenceTable(db);
+    if (login) await db.prepare('DELETE FROM presence WHERE k = ? AND login = ?').bind(key, login).run();
+    else await db.prepare('DELETE FROM presence WHERE k = ?').bind(key).run();
+    return json({ ok: true, editors: await activeEditors(db) }, 200, cors);
+  } catch (err) {
+    return json({ ok: false, error: String(err && err.message || err) }, 200, cors);
+  }
 }

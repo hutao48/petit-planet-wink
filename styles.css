@@ -1574,3 +1574,54 @@ body.is-editing .guide-item-del { display: inline-flex; align-items: center; jus
 .auth-config-details summary { color: var(--muted); cursor: pointer; }
 .dialog--auth { width: min(560px, calc(100vw - var(--space-400))); }
 .dialog--auth .dialog-body { display: grid; gap: var(--space-200); }
+
+/* ---------- 攻略：实时在线编辑 + 仓库更新提示 ---------- */
+.guide-live-wrap {
+  position: sticky;
+  top: 88px;
+  z-index: 30;
+  display: grid;
+  gap: var(--space-75);
+  pointer-events: none;
+  padding-top: var(--space-100);
+}
+.guide-live-wrap > * { pointer-events: auto; }
+.guide-update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-100);
+  padding: var(--space-100) var(--space-200);
+  border: 1px solid rgba(232, 184, 109, 0.45);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.guide-update-text { flex: 1 1 220px; color: var(--text); }
+.guide-presence {
+  justify-self: start;
+  margin: 0;
+  padding: var(--space-50) var(--space-150);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 20px;
+}
+.guide-presence::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-50);
+  border-radius: var(--radius-full);
+  background: #7CC7A8;
+  vertical-align: 1px;
+}
+.guide-card-editor { margin-top: var(--space-75); color: var(--muted); }
+.guide-editor { margin-top: var(--space-50); color: var(--muted); }
+@media (max-width: 720px) {
+  .guide-live-wrap { top: 76px; }
+  .guide-update-banner { align-items: flex-start; }
+}
