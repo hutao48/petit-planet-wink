@@ -1397,3 +1397,94 @@ body.is-editing .guide-item-del { display: inline-flex; align-items: center; jus
   .guide-images { grid-template-columns: minmax(0, 1fr); }
   .guide-upload--tile { aspect-ratio: 16 / 9; }
 }
+
+/* ---------- 攻略卡片列表 / 单篇详情 ---------- */
+.guide-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-300);
+  max-width: none;
+}
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-24);
+  background: var(--surface);
+  transition: border-color var(--dur-color) var(--motion), transform var(--dur-color) var(--motion);
+}
+.guide-card:hover { border-color: rgba(232, 184, 109, 0.4); transform: translateY(-2px); }
+.guide-card-cover {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.guide-card-cover img { width: 100%; height: 100%; object-fit: cover; }
+.guide-card-cover.is-empty { aspect-ratio: auto; height: 112px; }
+.guide-card-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  font-size: 24px;
+  background: var(--surface-2);
+}
+.guide-card-body { display: flex; flex-direction: column; gap: var(--space-75); padding: var(--space-300); }
+.guide-card-title a { color: var(--text); text-decoration: none; }
+.guide-card-title a:hover { color: var(--accent); }
+.guide-card-summary { color: var(--muted); }
+.guide-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-75); margin-top: var(--space-75); }
+
+.guide-detail-section { padding-top: 140px; }
+.guide-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-50);
+  margin-bottom: var(--space-300);
+  color: var(--muted);
+  text-decoration: none;
+}
+.guide-back:hover { color: var(--accent); }
+.guide-detail { max-width: 860px; }
+.guide-detail-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-100);
+  margin-bottom: var(--space-300);
+}
+.guide-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-75); }
+.guide-edit-hint { color: var(--accent); }
+.guide-detail .guide-article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-200);
+  padding: var(--space-400);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-24);
+  background: var(--surface);
+}
+.guide-detail .guide-article-head { display: flex; flex-direction: column; gap: var(--space-100); }
+.guide-detail .guide-article.is-editing { border-color: rgba(232, 184, 109, 0.35); }
+.guide-detail .guide-article .guide-anchor { color: var(--muted); }
+.guide-detail .guide-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-200); }
+
+@media (max-width: 960px) {
+  .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .guide-cards { grid-template-columns: minmax(0, 1fr); }
+  .guide-card-title { font-size: 20px; line-height: 28px; }
+  .guide-detail-section { padding-top: 120px; }
+  .guide-detail .guide-article { padding: var(--space-300); }
+  .guide-detail-toolbar { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 480px) {
+  .guide-card-body { padding: var(--space-200); }
+}
