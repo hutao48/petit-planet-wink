@@ -257,8 +257,8 @@
     if (!/^https?:\/\//i.test(config.relayUrl)) { view.error = '中继服务地址需要以 https:// 或 http:// 开头。'; renderIfIdle(); return; }
     saveConfig(config);
     view.error = '';
-    toast('登录配置已保存');
-    renderLoggedOut();
+    toast('登录配置已保存，继续登录…');
+    startLogin();
   }
 
   function renderIfIdle() {
