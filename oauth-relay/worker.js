@@ -1,11 +1,17 @@
 /**
  * Wink 站 GitHub OAuth 中转（Cloudflare Worker）
- * 只转发两个 GitHub Device Flow 请求，并补充浏览器需要的 CORS 头。
- * 不保存 token、不记录请求体。部署时请设置 ALLOWED_ORIGINS 环境变量。
+ * 让纯静态站点能完成 GitHub OAuth：浏览器直连 GitHub 的 OAuth 接口会被 CORS 拦截，
+ * 由这个 Worker 代为完成授权码换 token（client_secret 只保存在 Worker 环境变量里）。
+ * 不保存 token、不记录请求体。
  *
  * 路由：
- *   POST /device/code          -> https://github.com/login/device/code
- *   POST /oauth/access_token   -> https://github.com/login/oauth/access_token
+ *   POST /oauth/exchange       -> 用授权码换 access_token（推荐，浏览器走标准 OAuth 跳转）
+ *   POST /device/code          -> 设备码（备用）
+ *   POST /oauth/access_token   -> 设备码换 token（备用）
+ *
+ * 环境变量：
+ *   ALLOWED_ORIGINS      允许的站点来源，逗号分隔，例如 https://hutao48.github.io
+ *   GITHUB_CLIENT_SECRET OAuth App 的 Client Secret（secret_text）
  */
 const GITHUB = 'https://github.com';
 const DEVICE_CODE_PATH = '/login/device/code';
@@ -33,6 +39,9 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });
     }
+    if (request.method === 'GET' && url.pathname === '/') {
+      return json({ ok: true, service: 'wink-oauth-relay' }, 200, cors);
+    }
     if (request.method !== 'POST') {
       return json({ error: 'method_not_allowed' }, 405, cors);
     }
@@ -57,6 +66,28 @@ export default {
         client_id: clientId,
         device_code: String(body.device_code || ''),
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
+      });
+      return forward(TOKEN_PATH, params, cors);
+    }
+    if (url.pathname === '/oauth/exchange') {
+      const secret = String((env && env.GITHUB_CLIENT_SECRET) || '');
+      const code = String(body.code || '');
+      const redirectUri = String(body.redirect_uri || '');
+      if (!secret) {
+        return json({ error: 'missing_client_secret', error_description: 'Worker 未配置 GITHUB_CLIENT_SECRET' }, 500, cors);
+      }
+      if (!code || !redirectUri) {
+        return json({ error: 'missing_params', error_description: '缺少 code 或 redirect_uri' }, 400, cors);
+      }
+      const redirectAllowed = configured.includes('*') || configured.some((item) => redirectUri.indexOf(item) === 0);
+      if (!redirectAllowed) {
+        return json({ error: 'redirect_not_allowed', error_description: 'redirect_uri 不在允许的站点中' }, 403, cors);
+      }
+      const params = new URLSearchParams({
+        client_id: clientId,
+        client_secret: secret,
+        code,
+        redirect_uri: redirectUri
       });
       return forward(TOKEN_PATH, params, cors);
     }

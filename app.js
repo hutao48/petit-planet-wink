@@ -1578,11 +1578,9 @@
     }
     if (!settings.token) {
       if (window.WinkAuth) {
+        syncError('正在跳转到 GitHub 登录，授权完成后回来再点一次「发布到仓库」。');
         const token = await window.WinkAuth.ensureLogin();
-        if (!token) {
-          syncError('请先登录 GitHub 再发布。');
-          return;
-        }
+        if (!token) return;
         settings.token = token;
         updateSyncAuthPanel();
       } else {

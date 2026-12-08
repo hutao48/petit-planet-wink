@@ -3,5 +3,6 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 
 # 允许哪些站点使用这个中继（逗号分隔）；本地调试可加上 http://127.0.0.1:8899
+# 另外需要设置机密变量：npx wrangler secret put GITHUB_CLIENT_SECRET
 [vars]
 ALLOWED_ORIGINS = "https://hutao48.github.io,http://127.0.0.1:8899,http://localhost:8899"

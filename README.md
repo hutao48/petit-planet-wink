@@ -125,23 +125,27 @@ robots.txt
 
 站点支持两种授权方式：**登录 GitHub 账号**（推荐）或**手动填 Token**（备用）。
 
-### 方式一：登录 GitHub 账号
+### 方式一：登录 GitHub 账号（一键授权）
 
-登录用 GitHub 的 OAuth **Device Flow**：点「登录 GitHub」后，页面显示一个一次性代码，
-在 GitHub 的验证页面输入并授权，回到站点即显示「已登录 @你的名字」，之后发布直接用账号授权，不用再碰 Token。
+点「登录 GitHub」会跳到 GitHub 的授权页面，点一次「授权」自动回到站点，已经登录；
+不需要输入代码、不需要任何配置，发布直接用账号授权。
 
-站点已经内置了一套可用的中继配置（`auth.js` 里的 `DEFAULTS`），访客**不需要任何配置**：
+站点已经内置了一套可用的配置（`auth.js` 里的 `DEFAULTS`），访客完全不用管中继：
 
-- OAuth App：**Wink 站同步**，Client ID `Ov23liSaT04y8x1ScaCj`，已启用 Device Flow
+- OAuth App：**Wink 站同步**，Client ID `Ov23liSaT04y8x1ScaCj`
 - 中继：Cloudflare Worker `wink-oauth-relay`，地址 `https://wink-relay.takanashiseiu.fun`
-- 中继代码在 [`oauth-relay/worker.js`](./oauth-relay/worker.js)，部署与重新配置步骤见 [`oauth-relay/README.md`](./oauth-relay/README.md)
+- 中继代码在 [`oauth-relay/worker.js`](./oauth-relay/worker.js)，部署步骤见 [`oauth-relay/README.md`](./oauth-relay/README.md)
 
-如果想换成自己的 OAuth App / 中继，按下面的步骤重新部署，并在「登录 GitHub」弹窗的「登录配置」里填新的 Client ID 与中继地址即可：
+> 为什么需要中继：GitHub 的 OAuth 接口不返回 CORS 头，纯静态网页无法直接完成「授权码换 token」。
+> 中继只在后台做这一步，Client Secret 保存在 Worker 环境变量里（不进仓库、不进浏览器），
+> 用户看到的只是标准的 GitHub 授权页面，点一次「授权」即可。
 
-1. 按 [`oauth-relay/README.md`](./oauth-relay/README.md) 创建 OAuth App（勾选 **Enable Device Flow**），拿到 Client ID
-2. 把 `oauth-relay/worker.js` 部署到 Cloudflare Worker，设置 `ALLOWED_ORIGINS`（含线上域名与本地调试地址）
-3. 打开站点 → 工具栏「同步」→「登录 GitHub」→ 填写 **Client ID** 与 **中继地址** → 保存
-4. 复制页面上的代码 → 打开 GitHub 验证页面输入并授权 → 回到站点即登录成功
+如果想换成自己的 OAuth App / 中继，按下面的步骤重新部署，并在「登录 GitHub」弹窗的「高级设置」里填新的 Client ID 与中继地址：
+
+1. 按 [`oauth-relay/README.md`](./oauth-relay/README.md) 创建 OAuth App（回调地址填站点地址），拿到 Client ID 与 Client Secret
+2. 把 `oauth-relay/worker.js` 部署到 Cloudflare Worker，设置 `ALLOWED_ORIGINS`，并用 `wrangler secret put` 或控制台设置 `GITHUB_CLIENT_SECRET`
+3. 打开站点 → 工具栏「同步」→「登录 GitHub」→ 展开「高级设置」→ 填写 **Client ID** 与 **中继地址** → 保存
+4. 点「登录 GitHub」→ 在 GitHub 授权页点「授权」→ 回到站点即登录成功
 
 > Token 保存在访问者自己的浏览器 localStorage，只用于直接调用 GitHub API；中继不保存 token。
 > 站点默认申请 `public_repo` 权限；仓库若为私有，把 `auth.js` 里的 scope 改为 `repo`。
