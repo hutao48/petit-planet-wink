@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>页面走丢了 · Wink 站</title>
+<meta name="theme-color" content="#131209" />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="./assets/img/favicon.svg" type="image/svg+xml" />
+<style>
+  @font-face { font-family: "Wink Sans"; src: url("./assets/fonts/SDK_SC_Web-Regular.ttf") format("truetype"); font-display: swap; }
+  :root { --bg:#131209; --surface:#181818; --line:#313131; --text:#F5F1E6; --muted:#9B9B9B; --accent:#E8B86D; --ink:#131209; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font-family: "Wink Sans", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  .card {
+    width: min(560px, 100%); padding: 48px 32px; text-align: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+  }
+  .star { color: var(--accent); font-size: 40px; line-height: 1; display: block; margin-bottom: 16px; }
+  h1 { font-size: 30px; line-height: 36px; margin: 0 0 12px; font-weight: 600; }
+  p { margin: 0 0 24px; color: var(--muted); font-size: 16px; line-height: 24px; }
+  a {
+    display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px;
+    border-radius: 8px; background: var(--accent); color: var(--ink);
+    font-size: 16px; font-weight: 600; text-decoration: none;
+  }
+  a:hover { background: #F1C983; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <span class="star" aria-hidden="true">✦</span>
+    <h1>这片星域还没有名字</h1>
+    <p>你要找的页面不存在，可能已经飘到别的星系去了。回到 Wink 站，看看今天的星球吧。</p>
+    <a href="./">回到 Wink 站</a>
+  </main>
+</body>
+</html>

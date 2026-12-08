@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Wink 站 · 星布谷地｜种星人的小星球</title>
+<meta name="description" content="Wink 站是《星布谷地》种星人的私人小站：可以直接在网页里改文字、换图片，上传你的星球风景，记下今天的播种、钓鱼与遇见。" />
+<meta name="theme-color" content="#131209" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Wink 站 · 星布谷地" />
+<meta property="og:description" content="种一颗露卡种子，把日子长成一颗星球。可以直接编辑文字与图片的星布谷地小站。" />
+<meta property="og:image" content="assets/img/og.png" />
+<meta property="og:locale" content="zh_CN" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
+<link rel="preload" href="assets/fonts/SDK_SC_Web-Regular.ttf" as="font" type="font/ttf" crossorigin />
+<link rel="stylesheet" href="styles.css" />
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+
+<svg class="svg-sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 19V8"/><path d="m7.5 12.5 4.5-4.5 4.5 4.5"/><path d="M5 5h14"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7"/><path d="M5.5 4.5V9H10"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.8c0 1.7-2.2 2-2.2 3.5"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12"/><path d="M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="m6.5 7 .9 12h9.2l.9-12"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="m5 17 5-5 3 3 3-3 3 3"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.4 2.3 6.1 6.7 6.7-4.4.6-6.1 2.3-6.7 6.7-.6-4.4-2.3-6.1-6.7-6.7 4.4-.6 6.1-2.3 6.7-6.7Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<canvas id="starfield" aria-hidden="true"></canvas>
+
+<header class="nav-wrap">
+  <nav class="site-nav" aria-label="主导航">
+    <a class="brand" href="#top" id="brand" aria-label="Wink 站首页">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span class="brand-text">WINK</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#planet" data-nav="planet">星球</a></li>
+      <li><a href="#gallery" data-nav="gallery">相册</a></li>
+      <li><a href="#notes" data-nav="notes">足迹</a></li>
+      <li><a href="#facts" data-nav="facts">星讯</a></li>
+    </ul>
+    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-edit" data-edit-toggle aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+      <span data-edit-label>编辑</span>
+    </button>
+  </nav>
+</header>
+
+<main id="main">
+
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+      <div class="hero-copy reveal">
+        <p class="eyebrow" data-field="hero.eyebrow" data-max="30">非官方粉丝站 · 公测进行中</p>
+        <h1 class="heading-1 hero-title" id="hero-title" data-field="hero.title" data-max="42" data-multiline="true">种一颗露卡种子，
+把日子长成一颗星球</h1>
+        <p class="body-3 hero-sub" data-field="hero.subtitle" data-max="200" data-multiline="true">Wink 站是《星布谷地》种星人的私人小站：记下今天的播种、钓鱼与遇见，上传你的星球风景，然后把这一页留给自己。</p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary btn-md" data-action="edit-start">
+            <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+            <span class="btn-text" data-field="hero.cta" data-max="20">布置我的星球小站</span>
+          </button>
+          <p class="caption-2 hero-trust" data-field="hero.trust" data-max="80">内容只保存在你的浏览器里，不会上传到任何服务器。</p>
+        </div>
+      </div>
+
+      <div class="hero-art reveal" data-image-slot="hero.imageId">
+        <div class="hero-art-frame">
+          <svg class="hero-illustration" viewBox="0 0 520 520" role="img" aria-label="插画：一颗种着露卡树和小屋的小星球，浮在星海的光环之间">
+            <g class="ill-stars" fill="#F2D9A8">
+              <path class="ill-spark" d="M0-15c1.5 9 5 12.5 14 14-9 1.5-12.5 5-14 14-1.5-9-5-12.5-14-14 9-1.5 12.5-5 14-14Z" transform="translate(88 118) scale(.72)"/>
+              <path class="ill-spark" d="M0-15c1.5 9 5 12.5 14 14-9 1.5-12.5 5-14 14-1.5-9-5-12.5-14-14 9-1.5 12.5-5 14-14Z" transform="translate(452 300) scale(.5)"/>
+              <path class="ill-spark" d="M0-15c1.5 9 5 12.5 14 14-9 1.5-12.5 5-14 14-1.5-9-5-12.5-14-14 9-1.5 12.5-5 14-14Z" transform="translate(142 420) scale(.42)"/>
+              <circle cx="300" cy="66" r="3"/>
+              <circle cx="60" cy="250" r="2.4"/>
+              <circle cx="384" cy="440" r="2.6"/>
+              <circle cx="470" cy="110" r="2"/>
+            </g>
+            <g class="ill-orbit">
+              <ellipse cx="260" cy="282" rx="234" ry="98" fill="none" stroke="#E8B86D" stroke-opacity=".26" stroke-width="1.5"/>
+              <ellipse cx="260" cy="282" rx="198" ry="72" fill="none" stroke="#F5F1E6" stroke-opacity=".09" stroke-width="1"/>
+            </g>
+            <g class="ill-moon-orbit">
+              <g class="ill-moon">
+                <circle cx="424" cy="152" r="34" fill="#F2D9A8"/>
+                <circle cx="412" cy="142" r="7" fill="#E3C48C"/>
+                <circle cx="436" cy="161" r="5" fill="#E3C48C"/>
+                <circle cx="417" cy="167" r="3" fill="#E3C48C"/>
+              </g>
+            </g>
+            <g class="ill-planet">
+              <circle cx="260" cy="282" r="150" fill="#2C6B58"/>
+              <path d="M170 220c30-26 78-30 106-6 22 19 8 44-18 52-34 11-58-4-78-8-26-6-32-24-10-38Z" fill="#57A987"/>
+              <path d="M300 330c34-14 72 4 78 34 5 25-22 42-52 40-36-3-58-30-46-52 5-11 10-18 20-22Z" fill="#7CC7A8" fill-opacity=".85"/>
+              <path d="M200 362c-24 6-44-6-40-24 4-16 22-22 38-16 18 7 20 34 2 40Z" fill="#3E8C70"/>
+              <circle cx="196" cy="302" r="9" fill="#E8C27A" fill-opacity=".5"/>
+              <circle cx="342" cy="202" r="6" fill="#E8C27A" fill-opacity=".45"/>
+              <path d="M260 132a150 150 0 0 1 0 300Z" fill="#1E4C40" fill-opacity=".4"/>
+              <g class="ill-tree">
+                <rect x="354" y="292" width="11" height="46" rx="3" fill="#8B6B4A"/>
+                <circle cx="360" cy="276" r="35" fill="#5FBF9B"/>
+                <circle cx="334" cy="294" r="22" fill="#4FA582"/>
+                <circle cx="388" cy="294" r="22" fill="#4FA582"/>
+                <circle cx="366" cy="252" r="16" fill="#7CC7A8"/>
+              </g>
+              <g class="ill-house">
+                <rect x="214" y="196" width="84" height="58" rx="6" fill="#F3EAD8"/>
+                <path d="M204 200 256 154l52 46Z" fill="#E2836F"/>
+                <rect x="242" y="222" width="28" height="32" rx="3" fill="#8B6B4A"/>
+                <rect x="226" y="208" width="18" height="16" rx="2" fill="#F2C879"/>
+                <rect x="270" y="208" width="18" height="16" rx="2" fill="#F2C879"/>
+                <path d="M208 250c14-6 26-6 38-2 12-5 26-5 40 2 12-4 22-4 32 1v10h-110Z" fill="#3E8C70"/>
+              </g>
+              <g class="ill-tree ill-tree--small">
+                <rect x="160" y="318" width="9" height="34" rx="3" fill="#8B6B4A"/>
+                <circle cx="164" cy="304" r="25" fill="#5FBF9B"/>
+                <circle cx="181" cy="318" r="15" fill="#4FA582"/>
+              </g>
+            </g>
+            <g class="ill-grass" stroke="#3E8C70" stroke-width="3" stroke-linecap="round" fill="none">
+              <path d="M86 410c6-14 10-20 12-28"/>
+              <path d="M100 414c2-12 8-20 14-26"/>
+              <path d="M430 372c-4-12-2-22 2-30"/>
+            </g>
+          </svg>
+          <img class="hero-photo" alt="站长上传的主视觉图片" hidden />
+        </div>
+        <div class="img-actions" role="group" aria-label="主视觉图片操作">
+          <button type="button" class="chip-btn" data-img-upload="hero.imageId">
+            <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
+            <span>更换主视觉</span>
+          </button>
+          <button type="button" class="chip-btn chip-btn--quiet" data-img-remove="hero.imageId" hidden>
+            移除
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tagline-section" aria-label="核心标语">
+    <div class="container">
+      <div class="tagline" id="tagline"></div>
+      <p class="caption-2 tagline-note">—— 写给正在长成的小星球</p>
+    </div>
+  </section>
+
+  <section class="section" id="planet" aria-labelledby="planet-title">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">01 · 星球名片</p>
+        <h2 class="heading-3" id="planet-title">我的星球</h2>
+        <p class="body-3 section-sub">这一页由你亲手布置。点「编辑」就能改文字、换图片，改完自动保存在本地。</p>
+      </div>
+
+      <article class="profile-card reveal">
+        <div class="profile-top">
+          <div class="avatar" data-image-slot="profile.avatarId">
+            <svg class="avatar-fallback" viewBox="0 0 120 120" role="img" aria-label="默认头像：一颗会眨眼的小星星">
+              <circle cx="60" cy="60" r="60" fill="#2C6B58"/>
+              <path d="M60 20c3.2 22 11 29.8 33 33-22 3.2-29.8 11-33 33-3.2-22-11-29.8-33-33 22-3.2 29.8-11 33-33Z" fill="#F2D9A8"/>
+              <circle cx="49" cy="57" r="3.2" fill="#131209"/>
+              <path d="M68 57h9" stroke="#131209" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M55 70c2.4 2.2 4.6 3.2 6.5 3.2s4.1-1 6.5-3.2" stroke="#131209" stroke-width="3" stroke-linecap="round" fill="none"/>
+            </svg>
+            <img class="avatar-photo" alt="站长上传的头像" hidden />
+            <div class="avatar-actions">
+              <button type="button" class="chip-btn chip-btn--sm" data-img-upload="profile.avatarId">换头像</button>
+              <button type="button" class="chip-btn chip-btn--sm chip-btn--quiet" data-img-remove="profile.avatarId" hidden>移除</button>
+            </div>
+          </div>
+          <div class="profile-id">
+            <p class="heading-5 profile-name" data-field="profile.name" data-max="20">种星人</p>
+            <p class="caption-2 profile-planet" data-field="profile.planet" data-max="30">第 1 天 · 我的小星球</p>
+          </div>
+        </div>
+
+        <p class="body-2 profile-bio" data-field="profile.bio" data-max="180" data-multiline="true">在星布谷地，今天也慢慢来。浇水、钓鱼、和友邻打个招呼，剩下的交给时间。</p>
+
+        <div class="tag-list" id="tag-list" aria-label="个性标签"></div>
+
+        <div class="stat-row">
+          <div class="stat">
+            <span class="caption-4 stat-label">今日天气</span>
+            <span class="title-3 stat-value" data-field="profile.weather" data-max="12">星晴</span>
+          </div>
+          <div class="stat">
+            <span class="caption-4 stat-label">今日计划</span>
+            <span class="title-3 stat-value" data-field="profile.plan" data-max="20">浇水 · 钓鱼 · 赶海</span>
+          </div>
+          <div class="stat">
+            <span class="caption-4 stat-label">现在心情</span>
+            <span class="title-3 stat-value" data-field="profile.mood" data-max="12">被治愈</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="gallery" aria-labelledby="gallery-title">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">02 · 星球相册</p>
+        <h2 class="heading-3" id="gallery-title" data-field="gallery.title" data-max="20">星球相册</h2>
+        <p class="body-3 section-sub" data-field="gallery.subtitle" data-max="80">上传星球风景、家装截图，或者和友邻的合影。</p>
+      </div>
+      <div class="gallery-grid reveal" id="gallery-grid" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="section" id="notes" aria-labelledby="notes-title">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">03 · 今日足迹</p>
+        <h2 class="heading-3" id="notes-title" data-field="notes.title" data-max="20">今日足迹</h2>
+        <p class="body-3 section-sub" data-field="notes.subtitle" data-max="80">默认是三条示例，点「编辑」换成你自己的日常。</p>
+      </div>
+      <div class="notes-grid reveal" id="notes-list"></div>
+      <div class="section-foot">
+        <button type="button" class="btn btn-ghost btn-sm btn-add" data-action="add-note">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+          加一条足迹
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="facts" aria-labelledby="facts-title">
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="eyebrow">04 · 星海小抄</p>
+        <h2 class="heading-3" id="facts-title" data-field="facts.title" data-max="20">星海小抄</h2>
+        <p class="body-3 section-sub" data-field="facts.subtitle" data-max="80">关于《星布谷地》的几条公开信息，更新以官方公告为准。</p>
+      </div>
+      <div class="facts-grid reveal" id="facts-grid"></div>
+    </div>
+  </section>
+
+  <section class="section cta-section" id="join" aria-labelledby="cta-title">
+    <div class="container">
+      <div class="cta-card reveal">
+        <p class="eyebrow">05 · 留一页给自己</p>
+        <h2 class="heading-2 cta-title" id="cta-title" data-field="cta.title" data-max="60" data-multiline="true">把这一页，留给正在长成的星球。</h2>
+        <div class="cta-actions">
+          <button type="button" class="btn btn-primary btn-md" data-action="edit-start">
+            <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+            <span class="btn-text" data-field="hero.cta" data-max="20">布置我的星球小站</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-md" data-action="export">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+            导出一份备份
+          </button>
+        </div>
+        <p class="caption-2 cta-note">导出的 JSON 里包含文字和图片，换设备时导入就能继续编辑。</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-top">
+      <p class="footer-brand">WINK <span aria-hidden="true">✦</span> <span>星布谷地种星人的小站</span></p>
+      <div class="footer-links">
+        <button type="button" class="link-btn" data-action="help">编辑与数据说明</button>
+        <span class="footer-dot" aria-hidden="true">·</span>
+        <span class="caption-2" data-field="footer.copyright" data-max="40">© 2026 Wink 站</span>
+      </div>
+    </div>
+    <p class="caption-2 footer-note" data-field="footer.disclaimer" data-max="120">本站是玩家自制的非官方页面，与米哈游及《星布谷地》官方无关。</p>
+    <p class="caption-2 footer-note">所有编辑内容只保存在你自己的浏览器里；公开部署时，请自行确认字体与图片素材的授权。</p>
+    <p class="caption-2 footer-note">游戏资料整理自公开报道，更新以官方公告为准。字体：汉仪 SDK 网页字体（本地预览用）。</p>
+  </div>
+</footer>
+
+<div class="toolbar" role="toolbar" aria-label="页面工具">
+  <button type="button" class="btn btn-primary btn-sm" data-action="toggle-edit" data-edit-toggle aria-pressed="false">
+    <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+    <span data-edit-label>编辑</span>
+  </button>
+  <p class="save-status caption-4" id="save-status" aria-live="polite">已保存</p>
+  <span class="toolbar-divider" aria-hidden="true"></span>
+  <button type="button" class="tool-btn" data-action="export" title="导出 JSON 备份" aria-label="导出 JSON 备份">
+    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+    <span class="toolbar-label">导出</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="import" title="导入 JSON 备份" aria-label="导入 JSON 备份">
+    <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+    <span class="toolbar-label">导入</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="reset" title="恢复默认内容" aria-label="恢复默认内容">
+    <svg class="icon" aria-hidden="true"><use href="#i-reset"></use></svg>
+    <span class="toolbar-label">重置</span>
+  </button>
+  <button type="button" class="tool-btn" data-action="help" title="编辑与数据说明" aria-label="编辑与数据说明">
+    <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg>
+    <span class="toolbar-label">说明</span>
+  </button>
+</div>
+
+<dialog class="dialog" id="dlg-help" aria-labelledby="help-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="help-title">编辑与数据说明</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="关闭说明">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <div class="help-block">
+      <h3 class="title-3">怎么编辑</h3>
+      <p class="body-6">点底部的「编辑」或按 <kbd>Ctrl</kbd> + <kbd>E</kbd>，文字会变成可编辑状态，直接点进去改。图片位置会出现「更换」按钮，也可以把图片拖进相册，或在编辑模式下直接粘贴图片。</p>
+      <p class="body-6">编辑状态下，相册和足迹卡片右上角会出现删除按钮；「加一条足迹」可以继续添加。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">数据存在哪里</h3>
+      <p class="body-6">全部内容（文字和图片）只保存在你当前浏览器的 IndexedDB 里，不会上传到任何服务器。换浏览器、清理浏览器数据或换设备，内容不会自动跟着走。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">备份与迁移</h3>
+      <p class="body-6">点「导出」会下载一个 JSON 文件，里面有文字和图片。到新浏览器里点「导入」选这个文件，就能恢复整页内容。建议布置完先导出一次。</p>
+    </div>
+    <div class="help-block">
+      <h3 class="title-3">字体与素材</h3>
+      <p class="body-6">页面使用《星布谷地》网页字体（汉仪 SDK 字库），仅作个人预览与学习用途；若要公开部署，请先确认字体与图片素材的授权。本站是非官方粉丝页。</p>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-primary btn-sm" data-close-dialog>知道了</button>
+  </div>
+</dialog>
+
+<dialog class="dialog dialog--small" id="dlg-confirm" aria-labelledby="confirm-title">
+  <div class="dialog-head">
+    <h2 class="heading-6" id="confirm-title">确认操作</h2>
+  </div>
+  <div class="dialog-body">
+    <p class="body-6" id="confirm-text"></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn btn-ghost btn-sm" value="cancel" data-confirm="cancel">取消</button>
+    <button type="button" class="btn btn-primary btn-sm" value="ok" data-confirm="ok">确认</button>
+  </div>
+</dialog>
+
+<dialog class="lightbox" id="lightbox" aria-label="照片预览">
+  <div class="lightbox-inner">
+    <button type="button" class="icon-btn lightbox-close" data-close-lightbox aria-label="关闭预览">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+    <button type="button" class="icon-btn lightbox-nav lightbox-nav--prev" data-lightbox-nav="-1" aria-label="上一张">
+      <svg class="icon" aria-hidden="true"><use href="#i-left"></use></svg>
+    </button>
+    <figure class="lightbox-figure">
+      <img id="lightbox-img" alt="" />
+      <figcaption class="caption-2" id="lightbox-caption"></figcaption>
+    </figure>
+    <button type="button" class="icon-btn lightbox-nav lightbox-nav--next" data-lightbox-nav="1" aria-label="下一张">
+      <svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg>
+    </button>
+  </div>
+</dialog>
+
+<input type="file" id="file-picker" accept="image/*" multiple hidden />
+<input type="file" id="import-picker" accept="application/json,.json" hidden />
+<div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">这个站点需要开启 JavaScript 才能编辑内容。</p></noscript>
+</body>
+</html>
